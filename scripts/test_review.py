@@ -24,23 +24,27 @@ class ReviewTest(unittest.TestCase):
             self.assertNotRegex(payload, "skip|next|extra")
 
         for secret in [
+            'diff --git "a/日本語/.env" "b/日本語/.env"', "AIza" + "X" * 35,
             "diff --git a/key.pem b/key.pem", "diff --git a/.env b/.env",
             "diff --git a/credentials.json b/credentials.json", "AKIA" + "X" * 16,
             "-----BEGIN " + "PRIVATE KEY-----", '"type"' + ': "service_account"',
         ]:
             data[3] = secret
 
-            with patch("review.git", side_effect=data + ["phase/0-test"]), self.assertRaises(SystemExit):
+            with patch("review.git", side_effect=data + ["phase/0-test"]), self.assertRaisesRegex(SystemExit, "秘密情報"):
                 review.review_input()
 
         data[3] = "diff --git a/environment.go b/environment.go"
 
-        with patch("review.git", side_effect=data + ["phase/2-test"]), self.assertRaises(SystemExit):
+        with patch("review.git", side_effect=data + ["phase/0-test"]):
+            self.assertIn(b"environment.go", review.review_input())
+
+        with patch("review.git", side_effect=data + ["phase/2-test"]), self.assertRaisesRegex(SystemExit, "PLAN"):
             review.review_input()
 
         data[4] = "missing"
 
-        with patch("review.git", side_effect=data + ["phase/0-test"]), self.assertRaises(SystemExit):
+        with patch("review.git", side_effect=data + ["phase/0-test"]), self.assertRaisesRegex(SystemExit, "見出し"):
             review.review_input()
 
     def test_invalid_branch(self):
@@ -86,11 +90,15 @@ class ReviewTest(unittest.TestCase):
 
         send.assert_called_once_with(b"input")
 
+    @patch.dict("os.environ", {}, clear=True)
     @patch("review.subprocess.run")
     @patch("review.subprocess.check_output", return_value=b"unknown")
     @patch("review.check_result")
     def test_cli(self, check, version, run):
         with redirect_stdout(StringIO()), self.assertRaises(SystemExit):
+            review.review(b"input")
+
+        with patch.dict("os.environ", ANTHROPIC_BASE_URL="test"), self.assertRaisesRegex(SystemExit, "送信先"):
             review.review(b"input")
 
         run.assert_not_called()
@@ -113,12 +121,16 @@ class ReviewTest(unittest.TestCase):
             "--permission-mode", "dontAsk",
         ])
         self.assertEqual(run.call_args.kwargs["input"], b"input")
+        self.assertEqual(command[8:13], [
+            "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--system-prompt",
+        ])
+        self.assertEqual(run.call_args.kwargs["timeout"], 600)
         check.assert_called_once()
 
     @patch.dict("os.environ", GIT_LITERAL_PATHSPECS="1")
     @patch("review.subprocess.check_output", return_value=b"")
     def test_empty_diff(self, git):
-        with self.assertRaises(SystemExit):
+        with self.assertRaisesRegex(SystemExit, "コミット済み"):
             review.review_input()
 
         self.assertIn(":(top,exclude)docs/sample", git.call_args.args[0])
