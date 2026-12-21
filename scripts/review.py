@@ -7,12 +7,19 @@ import os
 import re
 import subprocess
 import sys
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=Path(__file__).resolve().parents[1]).decode("utf-8")
+    env = os.environ.copy()
+
+    for option in ("LITERAL", "GLOB", "NOGLOB", "ICASE"):
+        env.pop(f"GIT_{option}_PATHSPECS", None)
+
+    root = Path(__file__).resolve().parents[1]
+
+    return subprocess.check_output(["git", *args], cwd=root, env=env).decode("utf-8")
 
 
 def review_input():
@@ -23,7 +30,7 @@ def review_input():
     base = git("merge-base", "refs/heads/main", head).strip()
     diff = git(
         "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
-        base, head, "--", ".", ":(exclude)docs/sample/**",
+        base, head, "--", ".", ":(top,exclude)docs/sample",
     )
 
     if not diff:
@@ -38,7 +45,7 @@ def review_input():
     if phase not in plan:
         raise SystemExit("PLAN.md に対象 Phase がありません。")
 
-    if "## Claude Code によるレビュー" not in guide or "## 3. YAML" not in spec:
+    if "## Claude Code によるレビュー" not in guide.splitlines() or "## 3. YAML" not in spec.splitlines():
         raise SystemExit("AGENTS.md または SPEC.md の見出しを確認してください。")
 
     if number == "0":
@@ -58,6 +65,7 @@ def review_input():
 {diff}"""
 
     suspicious = (
+        r'"type"\s*:\s*"service_account"|"private_key"\s*:|'
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[A-Z0-9]{16}|"
         r"(?m:^diff --git .*?(?:\.env(?:\.\S+)?|\.pem|credentials[^/]*\.json)(?: |$))"
     )
@@ -100,7 +108,7 @@ def review(payload):
         if auth.returncode:
             raise SystemExit("Claude Code の認証状態を確認してください。")
 
-        output = subprocess.run(command, cwd=directory, input=payload, stdout=subprocess.PIPE)
+        output = subprocess.run(command, cwd=directory, input=payload, stdout=subprocess.PIPE, timeout=600)
 
     check_result(output)
 
@@ -109,6 +117,9 @@ def check_result(output):
     verified = False
 
     for line in output.stdout.splitlines():
+        if not line.strip():
+            continue
+
         try:
             event = json.loads(line)
         except ValueError:
@@ -153,4 +164,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, UnicodeError, subprocess.SubprocessError) as error:
+        raise SystemExit(f"レビュー処理を中止しました。{error}")

@@ -23,7 +23,22 @@ class ReviewTest(unittest.TestCase):
             self.assertEqual("## 3. YAML" in payload, number != 0)
             self.assertNotRegex(payload, "skip|next|extra")
 
-        data[3] = "diff --git a/.env b/.env"
+        for secret in [
+            "diff --git a/key.pem b/key.pem", "diff --git a/.env b/.env",
+            "diff --git a/credentials.json b/credentials.json", "AKIA" + "X" * 16,
+            "-----BEGIN " + "PRIVATE KEY-----", '"type"' + ': "service_account"',
+        ]:
+            data[3] = secret
+
+            with patch("review.git", side_effect=data + ["phase/0-test"]), self.assertRaises(SystemExit):
+                review.review_input()
+
+        data[3] = "diff --git a/environment.go b/environment.go"
+
+        with patch("review.git", side_effect=data + ["phase/2-test"]), self.assertRaises(SystemExit):
+            review.review_input()
+
+        data[4] = "missing"
 
         with patch("review.git", side_effect=data + ["phase/0-test"]), self.assertRaises(SystemExit):
             review.review_input()
@@ -55,3 +70,56 @@ class ReviewTest(unittest.TestCase):
 
         with self.assertRaises(SystemExit):
             check([init, result], 1)
+
+    @patch("review.review")
+    @patch("review.review_input", return_value=b"input")
+    @patch("sys.argv", ["review.py"])
+    def test_digest(self, source, send):
+        for env in [{}, {"REVIEW_SHA256": "old"}]:
+            with patch.dict("os.environ", env, clear=True), self.assertRaises(SystemExit):
+                review.main()
+
+        send.assert_not_called()
+
+        with patch.dict("os.environ", REVIEW_SHA256=review.hashlib.sha256(b"input").hexdigest()):
+            review.main()
+
+        send.assert_called_once_with(b"input")
+
+    @patch("review.subprocess.run")
+    @patch("review.subprocess.check_output", return_value=b"unknown")
+    @patch("review.check_result")
+    def test_cli(self, check, version, run):
+        with redirect_stdout(StringIO()), self.assertRaises(SystemExit):
+            review.review(b"input")
+
+        run.assert_not_called()
+        version.return_value = b"2.1.353 (Claude Code)"
+        run.return_value.returncode = 1
+
+        with redirect_stdout(StringIO()), self.assertRaises(SystemExit):
+            review.review(b"input")
+
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][-2:], ["auth", "status"])
+        run.return_value.returncode = 0
+
+        with redirect_stdout(StringIO()):
+            review.review(b"input")
+
+        command = run.call_args.args[0]
+        self.assertEqual(command[:8], [
+            "claude", "--print", "--safe-mode", "--tools", "", "--strict-mcp-config",
+            "--permission-mode", "dontAsk",
+        ])
+        self.assertEqual(run.call_args.kwargs["input"], b"input")
+        check.assert_called_once()
+
+    @patch.dict("os.environ", GIT_LITERAL_PATHSPECS="1")
+    @patch("review.subprocess.check_output", return_value=b"")
+    def test_empty_diff(self, git):
+        with self.assertRaises(SystemExit):
+            review.review_input()
+
+        self.assertIn(":(top,exclude)docs/sample", git.call_args.args[0])
+        self.assertNotIn("GIT_LITERAL_PATHSPECS", git.call_args.kwargs["env"])
