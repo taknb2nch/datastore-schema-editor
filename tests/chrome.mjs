@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
+import { parse } from "yaml";
+
+const browser = await chromium.launch({ channel: "chromium" });
+const server = spawn("./bin/schema-editor", { stdio: "inherit" });
+
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto("http://127.0.0.1:8080");
+  const card = page.getByText("カード A", { exact: true });
+  await card.waitFor();
+  assert.equal(server.exitCode, null);
+
+  const requests = [];
+  page.on("request", request => requests.push(request.url()));
+  const input = page.locator("input");
+  const button = page.getByRole("button", { name: "整形してダウンロード" });
+
+  async function roundTrip(buffer) {
+    await input.setInputFiles({ name: "test.yaml", mimeType: "application/yaml", buffer });
+    const event = page.waitForEvent("download");
+    await button.click();
+
+    return readFile(await (await event).path());
+  }
+
+  const fixture = Buffer.from("kinds: {example: {pName: Example}}\nextra: [null, '']\n");
+  const saved = await roundTrip(fixture);
+  assert.deepEqual(parse(saved.toString()), parse(fixture.toString()));
+  assert.deepEqual(await roundTrip(saved), saved);
+  await input.setInputFiles({ name: "bad.yaml", mimeType: "application/yaml", buffer: Buffer.from("[") });
+  await page.getByRole("alert").waitFor();
+  assert.ok(await button.isDisabled());
+  assert.deepEqual(requests, []);
+
+  const { x, y, width } = await card.boundingBox();
+
+  async function drag(left, top, dx, dy) {
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(left + dx, top + dy, { steps: 12 });
+    await page.mouse.up();
+  }
+
+  await drag(x + 20, y + 20, 80, 0);
+  assert.ok((await card.boundingBox()).x > x + 50);
+  await drag(110, y, 0, 70);
+  assert.ok((await card.boundingBox()).y > y + 40);
+  await page.mouse.wheel(0, -200);
+  await page.waitForFunction(w => document.querySelector(".react-flow__node").getBoundingClientRect().width > w, width);
+  console.log("Chrome", browser.version(), "ファイル操作・ドラッグ・パン・ズーム OK");
+} finally {
+  server.kill();
+  await browser.close();
+}
