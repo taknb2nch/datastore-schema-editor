@@ -21,6 +21,16 @@ try {
   await page.locator("section").waitFor();
   assert.equal(server.exitCode, null);
 
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+
+    const backgrounds = await page.locator("main, .react-flow, .react-flow__background").evaluateAll(
+      layers => layers.map(layer => getComputedStyle(layer).backgroundColor),
+    );
+
+    assert.deepEqual(backgrounds, ["rgb(244, 245, 247)", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"], colorScheme);
+  }
+
   const requests = [];
   page.on("request", request => requests.push(request.url()));
   const input = page.locator("input[type=file]");

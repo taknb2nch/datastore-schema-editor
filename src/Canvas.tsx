@@ -156,7 +156,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, ref }: Props) {
       </aside>
       <main ref={pane}>
         <ControlsContext.Provider value={{ busy, toggle }}>
-          <ReactFlow nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
+          <ReactFlow forceColorMode="light" nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
             onInit={instance => { flow.current = instance; }}
             autoPanOnNodeDrag={false} autoPanOnSelection={false} nodesDraggable={!busy} disableKeyboardA11y={busy} selectionKeyCode="Shift"
             defaultViewport={viewport} minZoom={Math.min(Number.EPSILON, viewport.zoom)} maxZoom={Math.max(2, viewport.zoom)}
