@@ -108,5 +108,40 @@ test("未知項目の参照を保持し、削除で参照先が失われる保�
   const saved = saveSchema(doc);
 
   assert.match(saved.output, /extra: \*name/);
-  assert.throws(() => saveSchema(updateSchema(doc, { type: "delete", id: "a" })), /Unresolved alias/);
+  assert.throws(() => updateSchema(doc, { type: "delete", id: "a" }), /エイリアス/);
+});
+
+test("数値の識別名を文字列の識別名と照合し、カードを重複させない", () => {
+  const doc = openSchema("kinds: {20: {pName: Example}}\neditor: {cards: {20: {detailed: false}}}");
+  const changed = updateSchema(doc, { type: "cards", values: new Map([["20", { detailed: true }]]) });
+
+  assert.equal(editorState(openSchema(saveSchema(changed).output)).details.get("20"), true);
+  assert.throws(() => openSchema("kinds: {20: {}, '20': {}}"));
+  assert.throws(() => updateSchema(doc, { type: "rename", id: "20", name: "" }));
+
+  const renamed = updateSchema(changed, { type: "rename", id: "20", name: "21" });
+
+  assert.equal(editorState(openSchema(saveSchema(renamed).output)).details.get("21"), true);
+});
+
+test("引用・ブロック文字列と表示設定のコメントを保持", () => {
+  const doc = openSchema(`kinds:
+  a:
+    pName: !!str 0123
+    description: |
+      note
+    properties:
+      - tag: 'a:"yes" b:"0123" c:"1.0" d:"2024-01-01" datastore:"-"'
+editor:
+  cards:
+    a:
+      detailed: false # mode
+`);
+  const changed = updateSchema(doc, { type: "cards", values: new Map([["a", { detailed: true }]]) });
+  const saved = saveSchema(changed);
+
+  assert.match(saved.output, /# mode/);
+  assert.deepEqual(openSchema(saved.output).toJS().kinds.a.properties[0].tags,
+    { a: "yes", b: "0123", c: "1.0", d: "2024-01-01", datastore: "-" });
+  assert.deepEqual(saveSchema(openSchema(saved.output)), saved);
 });

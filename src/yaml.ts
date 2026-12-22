@@ -35,17 +35,20 @@ export function readYaml(source: string) {
     throw issue;
   }
 
-  visit(doc, (_, node) => {
-    if (isAlias(node) && !node.resolve(doc)) {
-      throw new Error("参照先のないエイリアス " + node.source);
-    }
-  });
-
+  checkAliases(doc);
   doc.setSchema(doc.directives.yaml.version, { compat: "yaml-1.1" });
   // yaml.v3 では引用した << はマージキーとして扱われない。
   doc.schema.compat = doc.schema.compat?.filter(tag => tag.tag !== "tag:yaml.org,2002:merge") ?? null;
 
   return doc;
+}
+
+export function checkAliases(doc: Document) {
+  visit(doc, (_, node) => {
+    if (isAlias(node) && !node.resolve(doc)) {
+      throw new Error("参照先のないエイリアス " + node.source);
+    }
+  });
 }
 
 export function writeYaml(doc: Document) {

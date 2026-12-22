@@ -1,5 +1,5 @@
 import { type Document, isMap, isScalar, isSeq, type YAMLMap } from "yaml";
-import { checkedYaml, readYaml } from "./yaml.ts";
+import { checkAliases, checkedYaml, readYaml } from "./yaml.ts";
 
 type Schema = Document;
 type Point = { x: number; y: number };
@@ -17,6 +17,13 @@ settings:
     fileName: query.gen.go
 `;
 
+// yaml.v3 は文字列キーの復号にスカラーの原文を使う。数値を再解釈しない。
+function identifier(key: unknown) {
+  if (!isScalar(key) || key.value == null) return;
+
+  return typeof key.value === "string" ? key.value : key.source;
+}
+
 function entries(node: unknown, path: string) {
   const entries = new Map<string, YAMLMap>();
 
@@ -25,11 +32,13 @@ function entries(node: unknown, path: string) {
   if (!isMap(node)) throw new Error(path + " はマッピングで指定してください。");
 
   for (const { key, value } of node.items) {
-    if (!isScalar(key) || typeof key.value !== "string" || !isMap(value)) {
+    const id = identifier(key);
+
+    if (id === undefined || entries.has(id) || !isMap(value)) {
       throw new Error(path + " の識別名または定義が不正です。");
     }
 
-    entries.set(key.value, value);
+    entries.set(id, value);
   }
 
   return entries;
@@ -85,7 +94,7 @@ export function editorState(doc: Schema) {
     }
   }
 
-  return { definition: doc, positions, details, viewport };
+  return { positions, details, viewport };
 }
 
 export function openSchema(source = initial): Schema {
@@ -117,11 +126,19 @@ export function updateSchema(source: Schema, change: Update) {
   const doc = source.clone();
   const definitions = kinds(doc);
 
+  const cards = entries(doc.getIn(["editor", "cards"]), "editor.cards");
+
   function put(path: string[], key: string, value: unknown) {
     let parent: unknown = doc.contents;
 
     for (const segment of path) {
       if (!isMap(parent)) throw new Error("不正なパス " + path.join("."));
+
+      if (parent === doc.getIn(["editor", "cards"]) && cards.has(segment)) {
+        parent = cards.get(segment);
+
+        continue;
+      }
 
       if (!parent.has(segment)) parent.add(doc.createPair(segment, {}));
 
@@ -131,7 +148,15 @@ export function updateSchema(source: Schema, change: Update) {
     if (!isMap(parent)) throw new Error("不正なパス " + path.join("."));
 
     if (parent.has(key)) {
-      parent.set(key, doc.createNode(value));
+      const old = parent.get(key, true);
+      const replacement = doc.createNode(value);
+
+      if (isScalar(old)) {
+        replacement.comment = old.comment;
+        replacement.commentBefore = old.commentBefore;
+      }
+
+      parent.set(key, replacement);
     } else {
       parent.add(doc.createPair(key, value));
     }
@@ -162,7 +187,9 @@ export function updateSchema(source: Schema, change: Update) {
     const maps = [doc.get("kinds"), doc.getIn(["editor", "cards"])].filter(isMap);
     const target = change.type === "rename" ? change.name : id;
 
-    if (change.type !== "delete" && (!target || maps.some(map => map.has(target)))) {
+    if (change.type === "rename" && id === target && definitions.has(id)) return source;
+
+    if (change.type !== "delete" && (!target || definitions.has(target) || cards.has(target))) {
       throw new Error("空または重複した識別名 " + target);
     }
 
@@ -172,21 +199,25 @@ export function updateSchema(source: Schema, change: Update) {
       if (!definitions.has(id)) throw new Error("未登録の識別名 " + id);
 
       for (const map of maps) {
+        const pair = map.items.find(item => identifier(item.key) === id);
+
+        if (!pair || !isScalar(pair.key)) continue;
+
         if (change.type === "delete") {
-          map.delete(id);
+          map.items.splice(map.items.indexOf(pair), 1);
         } else {
-          const key = map.items.find(pair => isScalar(pair.key) && pair.key.value === id)?.key;
+          if (pair.key.anchor) throw new Error("アンカー付きの識別名は変更できません。");
 
-          if (isScalar(key)) {
-            if (key.anchor) throw new Error("アンカー付きの識別名は変更できません。");
-
-            key.value = change.name;
-          }
+          const key = doc.createNode(change.name);
+          key.comment = pair.key.comment;
+          key.commentBefore = pair.key.commentBefore;
+          pair.key = key;
         }
       }
     }
   }
 
+  checkAliases(doc);
   editorState(doc);
 
   return doc;
@@ -219,7 +250,9 @@ function normalizeTags(doc: Schema, property: YAMLMap) {
 
     for (const { key, value } of tags.items) {
       if (!isScalar(key) || typeof key.value !== "string" || !isScalar(value) ||
-          typeof value.value !== "string" || seen.has(key.value)) return false;
+          typeof value.value !== "string") return "tags のキーまたは値が文字列ではありません。";
+
+      if (seen.has(key.value)) return "tags のキーが重複しています。";
 
       seen.add(key.value);
     }
@@ -262,17 +295,41 @@ export function saveSchema(source: Schema) {
 
   editorState(doc);
 
-  for (const [id, kind] of kinds(doc)) {
+  const definitions = kinds(doc);
+
+  for (const id of entries(doc.getIn(["editor", "cards"]), "editor.cards").keys()) {
+    if (!definitions.has(id)) warnings.push("対応する Kind がない設定を保持しました。editor.cards." + id);
+  }
+
+  for (const [id, kind] of definitions) {
     const properties = kind.get("properties");
 
     if (!isSeq(properties)) continue;
 
     properties.items.forEach((property, index) => {
-      if (isMap(property) && !normalizeTags(doc, property)) {
-        warnings.push(`kinds.${id}.properties[${index}] のタグは重複・併用または解析不能のため原文の値を保持しました。`);
+      if (!isMap(property)) return;
+
+      const result = normalizeTags(doc, property);
+
+      if (result !== true) {
+        const reason = result || "タグが重複・併用されているか、解析できません。";
+        warnings.push(`kinds.${id}.properties[${index}] ${reason}元の値を保持しました。`);
       }
     });
   }
 
-  return { output: checkedYaml(doc), warnings };
+  const output = checkedYaml(doc);
+  const restored = readYaml(output);
+
+  // 先頭のゼロなどが落ちると、数値が同じでも Generator の識別名が変わる。
+  for (const path of [["kinds"], ["editor", "cards"]]) {
+    const before = entries(doc.getIn(path), path.join("."));
+    const after = entries(restored.getIn(path), path.join("."));
+
+    if ([...before.keys()].some(id => !after.has(id))) {
+      throw new Error("識別名の表記が変わるため中止しました。");
+    }
+  }
+
+  return { output, warnings };
 }

@@ -26,6 +26,8 @@ async function prepare(file: File) {
 
 function FilePanel() {
   const [doc, setDoc] = useState(() => openSchema());
+  const [filename, setFilename] = useState("kinds.yaml");
+  const [reads, setReads] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -33,23 +35,32 @@ function FilePanel() {
   const { viewport, positions, details } = editorState(doc);
   const first = kinds(doc).keys().next().value;
 
-  function replace(next: typeof doc) {
+  function replace(next: typeof doc, name = "kinds.yaml") {
     if (dirty && !window.confirm("未保存の変更を破棄しますか？")) return;
 
+    try {
+      setWarnings(saveSchema(next).warnings);
+    } catch (cause) {
+      setError("保存できないため読み込みを中止しました。" + String(cause));
+
+      return;
+    }
+
+    setFilename(name);
     setDoc(next);
     setDirty(false);
     setError("");
-    setWarnings([]);
   }
 
   async function open(file: File) {
     setBusy(true);
 
     try {
-      replace(await prepare(file));
+      replace(await prepare(file), file.name);
     } catch (cause) {
       setError("読み込み失敗 " + String(cause));
     } finally {
+      setReads(count => count + 1);
       setBusy(false);
     }
   }
@@ -63,7 +74,7 @@ function FilePanel() {
 
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([saved.output], { type: "application/yaml" }));
-      link.download = "kinds.yaml";
+      link.download = /\.ya?ml$/i.test(filename) ? filename : "kinds.yaml";
       setTimeout(() => URL.revokeObjectURL(link.href), 10000);
       link.click();
       setDirty(false);
@@ -73,7 +84,7 @@ function FilePanel() {
   }
 
   return (
-    <section>
+    <section data-reads={reads}>
       <button disabled={busy} onClick={() => replace(openSchema())}>新規作成</button>
       <label>
         ローカル YAML　
@@ -94,8 +105,12 @@ function FilePanel() {
           <input type="checkbox" disabled={busy} checked={details.get(first) ?? false}
             onChange={event => {
               const values = new Map([[first, { detailed: event.target.checked }]]);
-              setDoc(updateSchema(doc, { type: "cards", values }));
-              setDirty(true);
+              try {
+                setDoc(updateSchema(doc, { type: "cards", values }));
+                setDirty(true);
+              } catch (cause) {
+                setError(String(cause));
+              }
             }} />
           {first} の詳細表示設定（保存確認用）
         </label>

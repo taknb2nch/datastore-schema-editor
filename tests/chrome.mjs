@@ -30,8 +30,10 @@ try {
   const detail = page.getByRole("checkbox");
 
   async function open(buffer) {
+    const before = await page.locator("section").getAttribute("data-reads");
+
     await input.setInputFiles({ name: "test.yaml", mimeType: "application/yaml", buffer });
-    await page.waitForFunction(() => !document.querySelector("input[type=file]").disabled);
+    await page.waitForFunction(count => document.querySelector("section").dataset.reads !== count, before);
   }
 
   async function download() {
@@ -52,6 +54,8 @@ try {
     },
   });
 
+  await open(Buffer.from("kinds: {other: {pName: Other}}"));
+  await detail.waitFor();
   await open(initial);
   assert.deepEqual(await download(), initial);
 
@@ -69,6 +73,10 @@ try {
   await create.click();
   assert.ok(await detail.isChecked());
 
+  page.once("dialog", dialog => dialog.dismiss());
+  await open(initial);
+  assert.ok(await detail.isChecked());
+
   await open(Buffer.from("["));
   await page.getByRole("alert").waitFor();
   await open(Buffer.from([0xff]));
@@ -81,6 +89,8 @@ try {
     ...parse(fixture.toString()), editor: { cards: { example: { detailed: true } } },
   });
 
+  await detail.uncheck();
+  page.once("dialog", dialog => dialog.accept());
   await create.click();
   assert.deepEqual(await download(), initial);
   await open(edited);
@@ -88,6 +98,18 @@ try {
   assert.deepEqual(await download(), edited);
 
   await open(Buffer.from("kinds: {}\nextra: 0.123456789123456789"));
+  await page.getByRole("alert").filter({ hasText: /保存できない/ }).waitFor();
+  assert.deepEqual(await download(), edited);
+
+  const positioned = Buffer.from("kinds: {example: {pName: Example}}\neditor: {cards: {example: {x: 0, y: -2}}, viewport: {x: 1, y: 0, zoom: 1.5}}");
+  await open(positioned);
+  await page.getByText(/配置済み 1 件.*倍率 1.5/).waitFor();
+  assert.deepEqual(parse((await download()).toString()), parse(positioned.toString()));
+
+  await page.evaluate(() => {
+    URL.createObjectURL = () => { throw new Error("保存テスト"); };
+  });
+
   let downloads = 0;
   page.on("download", () => downloads++);
   await button.click();
