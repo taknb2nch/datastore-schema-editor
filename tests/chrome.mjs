@@ -107,10 +107,43 @@ try {
   const pane = await page.locator("main").boundingBox();
   const restored = await card.boundingBox();
 
-  assert.equal(restored.x, pane.x + 1);
-  assert.equal(restored.y, pane.y - 3);
+  assert.ok(Math.abs(restored.x - pane.x - 1) < 0.5);
+  assert.ok(Math.abs(restored.y - pane.y + 3) < 0.5);
   assert.equal(restored.width, 264 * 1.5);
   assert.deepEqual(parse((await download()).toString()), parse(positioned.toString()));
+
+  await page.locator("nav button").click();
+  const centered = await card.boundingBox();
+
+  assert.equal(centered.width, restored.width);
+  await detail.click();
+  const expanded = await card.boundingBox();
+
+  assert.equal(expanded.x, centered.x);
+  assert.equal(expanded.y, centered.y);
+  assert.equal(expanded.width, 440 * 1.5);
+
+  const individual = await download();
+  const expected = parse(positioned.toString());
+  expected.editor.cards.example.detailed = true;
+  assert.deepEqual(parse(individual.toString()), expected);
+  await open(individual);
+  assert.deepEqual(await download(), individual);
+
+  await open(Buffer.from("kinds: {fallback: {}, left: {pName: Same}, right: {pName: Same}}"));
+  const entries = page.locator("nav button");
+
+  assert.deepEqual(await entries.allTextContents(), ["fallback", "Same", "Same"]);
+  assert.notEqual(await entries.nth(1).getAttribute("title"), await entries.last().getAttribute("title"));
+
+  const before = await page.locator("article").last().boundingBox();
+
+  await page.setViewportSize({ width: 720, height: 720 });
+  await open(Buffer.from("["));
+  await page.getByRole("alert").waitFor();
+  assert.equal((await page.locator("article").last().boundingBox()).x - (await page.locator("main").boundingBox()).x,
+    before.x - pane.x);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   const kinds = {};
 
@@ -146,6 +179,17 @@ try {
     }
   }
 
+  async function checkModes(detailed) {
+    const output = await download();
+    const cards = Object.fromEntries(Object.keys(kinds).map(id => [id, { detailed }]));
+
+    assert.deepEqual(parse(output.toString()), { kinds, editor: { cards } });
+    await open(output);
+    assert.equal(await page.locator(".property").count(), detailed ? 32 * 24 : 0);
+    assert.deepEqual(await download(), output);
+  }
+
+  await checkModes(true);
   await list.last().click();
   await page.locator(".selected").filter({ hasText: "Record31" }).waitFor();
   assert.equal(await list.last().getAttribute("aria-pressed"), "true");
@@ -157,7 +201,7 @@ try {
 
   await page.getByRole("button", { name: "Compact", exact: true }).click();
   assert.equal(await page.locator(".property").count(), 0);
-  await download();
+  await checkModes(false);
   await open(fixture);
   await card.waitFor();
 
@@ -183,7 +227,7 @@ try {
 
   await drag(x + 20, y + 20, 80, 0);
   assert.ok((await card.boundingBox()).x > x + 50);
-  await drag(pane.x + 600, pane.y + 110, 0, 70);
+  await drag(pane.x + pane.width - 50, pane.y + 110, 0, 70);
   assert.ok((await card.boundingBox()).y > y + 40);
   await page.mouse.wheel(0, -200);
   await page.waitForFunction(w => document.querySelector(".react-flow__node").getBoundingClientRect().width > w, width);

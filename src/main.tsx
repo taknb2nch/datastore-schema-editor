@@ -40,14 +40,18 @@ function FilePanel() {
       }
     }
 
-    if (!values.size) return;
+    if (!values.size) return false;
 
     try {
       setDoc(updateSchema(doc, { type: "cards", values }));
       setDirty(true);
       setError("");
+
+      return true;
     } catch (cause) {
       setError(String(cause));
+
+      return false;
     }
   }
 

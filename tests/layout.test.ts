@@ -23,3 +23,24 @@ editor:
   assert.ok(first.position.y >= fixed.position.y + fixed.height);
   assert.ok(second.position.y >= first.position.y + first.height);
 });
+
+test("wide cards wrap past overlapping saved boxes on a narrow canvas", () => {
+  const doc = openSchema(`
+kinds:
+  first: {}
+  second: {}
+  a: {}
+  b: {}
+editor:
+  cards:
+    first: {detailed: true}
+    a: {x: -20, y: -5}
+    b: {x: 10, y: 25}
+`);
+  const [first, second, a, b] = layout(definitions(doc), editorState(doc).positions, 200);
+
+  assert.deepEqual(a.position, { x: -20, y: -5 });
+  assert.deepEqual(b.position, { x: 10, y: 25 });
+  assert.ok(first.position.y >= b.position.y + b.height);
+  assert.ok(second.position.y >= first.position.y + first.height);
+});
