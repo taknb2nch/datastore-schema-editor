@@ -333,3 +333,14 @@ export function saveSchema(source: Schema) {
 
   return { output, warnings };
 }
+
+export function canvasSnapshot(doc: Schema, positions: ReadonlyMap<string, Point>, viewport: Viewport) {
+  if (!positions.size && !doc.has("editor") && !viewport.x && !viewport.y && viewport.zoom === 1) {
+    return doc;
+  }
+
+  const values = new Map(Array.from(positions, ([id, position]) => [id, { position }]));
+  const placed = updateSchema(doc, { type: "cards", values });
+
+  return updateSchema(placed, { type: "viewport", value: viewport });
+}

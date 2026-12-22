@@ -1,7 +1,7 @@
 import { createContext, useContext, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import { Background, ReactFlow, useNodesState, useReactFlow, useViewport, type NodeChangeset, type XYPosition, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import type { Document } from "yaml";
-import { editorState, updateSchema } from "./model";
+import { editorState, canvasSnapshot } from "./model";
 import { moveCards } from "./state";
 import { layout, type Definition } from "./layout";
 
@@ -126,18 +126,8 @@ export function Canvas({ doc, cards, toggle, busy, onMove, ref }: Props) {
     }
   }
 
-  useImperativeHandle(ref, () => () => {
-    const values = new Map(Array.from(positions.current, ([id, position]) => [id, { position }]));
-    const value = flow.current?.getViewport() ?? viewport;
-
-    if (!values.size && !doc.has("editor") && !value.x && !value.y && value.zoom === 1) {
-      return doc;
-    }
-
-    const placed = updateSchema(doc, { type: "cards", values });
-
-    return updateSchema(placed, { type: "viewport", value });
-  });
+  useImperativeHandle(ref, () => () =>
+    canvasSnapshot(doc, positions.current, flow.current?.getViewport() ?? viewport));
 
   function focus(target: Card) {
     setNodes(current => current.map(node => ({ ...node, selected: node.id === target.id })));
@@ -168,7 +158,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, ref }: Props) {
         <ControlsContext.Provider value={{ busy, toggle }}>
           <ReactFlow nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
             onInit={instance => { flow.current = instance; }}
-            autoPanOnNodeDrag={false} autoPanOnSelection={false} nodesDraggable={!busy} selectionKeyCode="Shift"
+            autoPanOnNodeDrag={false} autoPanOnSelection={false} nodesDraggable={!busy} disableKeyboardA11y={busy} selectionKeyCode="Shift"
             defaultViewport={viewport} minZoom={Math.min(Number.EPSILON, viewport.zoom)} maxZoom={Math.max(2, viewport.zoom)}
             nodesConnectable={false} deleteKeyCode={null}>
             <Background gap={22} size={1} color="#d1d6dc" />

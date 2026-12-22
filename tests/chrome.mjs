@@ -131,7 +131,7 @@ try {
   const individual = await download();
   const expected = parse(positioned.toString());
   expected.editor.viewport.x = centered.x - pane.x;
-  expected.editor.viewport.y = centered.y - pane.y + 3;
+  expected.editor.viewport.y = centered.y - pane.y - expected.editor.cards.example.y * expected.editor.viewport.zoom;
   expected.editor.cards.example.detailed = true;
   assert.deepEqual(parse(individual.toString()), expected);
   await open(individual);
@@ -227,6 +227,12 @@ try {
 
   assert.equal(await dirty.count(), 0);
 
+  const fitted = await download();
+
+  assert.ok(parse(fitted.toString()).editor.viewport.zoom < 0.1);
+  await open(fitted);
+  assert.deepEqual(await download(), fitted);
+
   const pair = {
     kinds: { a: { pName: "Alpha", extra: [null, ""] }, b: {}, c: {} },
     editor: { cards: { c: { x: 100, y: 350, other: true } }, viewport: { future: 42 } },
@@ -239,6 +245,7 @@ try {
 
   await page.keyboard.down("Shift");
   await page.locator(".react-flow__pane.selection").waitFor();
+  // Enclose the first row while leaving the saved card at y=350 outside.
   await drag(left + 5, top + 5, 760, 95);
   await page.keyboard.up("Shift");
   assert.equal(await page.locator("nav [aria-pressed=true]").count(), 2);
@@ -294,6 +301,12 @@ try {
   await open(viewed);
   assert.deepEqual(await card.boundingBox(), rect);
   assert.deepEqual(await download(), viewed);
+  await list.first().click();
+  await card.focus();
+  await page.keyboard.press("ArrowRight");
+  await dirty.waitFor();
+  assert.ok(parse((await download()).toString()).editor.cards.a.x > xMoved);
+  assert.equal(await dirty.count(), 0);
 
   await open(fixture);
   await card.waitFor();
