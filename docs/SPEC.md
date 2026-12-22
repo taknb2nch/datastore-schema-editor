@@ -160,8 +160,8 @@ A5:SQL Mk-2（`sample/A5M2.webp`） および現在のスプレッドシート�
 
 外部キー制約、SQL 生成、GCP／Datastore への直接接続、実データ操作は本ツールの目的外とする。
 
-## 9. 技術候補・未確定事項
+## 9. 採用技術・未確定事項
 
-技術候補は React + TypeScript、Vite、React Flow、JavaScript の `yaml` ライブラリ。採用は未確定であり、既存 YAML の保持能力、グリッド編集、キャンバス操作およびファイル操作を確認して決定する。
+Phase 1 で React + TypeScript、Vite、React Flow、JavaScript の `yaml` ライブラリを採用した。選定理由と検証範囲は [README](../README.md) を参照する。グリッド編集の詳細は Phase 5 で検討する。
 
 正式名称、初期配置、表示の細部、型候補の取得元、参照候補の検出範囲、`editor` の具体的スキーマは今後決定する。
