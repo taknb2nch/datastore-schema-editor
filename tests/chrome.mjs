@@ -5,11 +5,17 @@ import { chromium } from "playwright-core";
 import { parse } from "yaml";
 
 const browser = await chromium.launch({ channel: "chromium" });
-const server = spawn("./bin/schema-editor", { stdio: "inherit" });
+const server = spawn("./bin/schema-editor", { stdio: ["ignore", "pipe", "inherit"] });
 
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.once("exit", code => reject(new Error("サーバー終了 " + code)));
+    server.stdout.once("data", resolve);
+  });
+
   await page.goto("http://127.0.0.1:8080");
   const card = page.getByText("カード A", { exact: true });
   await card.waitFor();
@@ -35,6 +41,8 @@ try {
   await input.setInputFiles({ name: "bad.yaml", mimeType: "application/yaml", buffer: Buffer.from("[") });
   await page.getByRole("alert").waitFor();
   assert.ok(await button.isDisabled());
+  await input.setInputFiles({ name: "bad.yaml", mimeType: "application/yaml", buffer: Buffer.from([0xff]) });
+  await page.getByRole("alert").filter({ hasText: /utf-8/i }).waitFor();
   assert.deepEqual(requests, []);
 
   const { x, y, width } = await card.boundingBox();

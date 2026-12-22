@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Background, Controls, ReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { readYaml, writeYaml } from "./yaml";
+import { formatYaml } from "./yaml";
 import "./style.css";
 
 const cards = ["A", "B"].map((id, index) => ({
@@ -12,12 +12,16 @@ const cards = ["A", "B"].map((id, index) => ({
 }));
 
 async function prepare(file: File) {
-  const source = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-  const output = writeYaml(readYaml(source));
+  const bytes = await file.arrayBuffer();
+  let source: string;
 
-  if (writeYaml(readYaml(output)) !== output) {
-    throw new Error("再保存で出力が変わるため中止しました。");
+  try {
+    source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("UTF-8 の YAML ファイルを選択してください。");
   }
+
+  const output = formatYaml(source);
 
   return new Blob([output], { type: "application/yaml" });
 }
@@ -60,6 +64,7 @@ function FileProbe() {
         <input type="file" accept=".yaml,.yml" disabled={busy}
           onChange={({ currentTarget }) => {
             const file = currentTarget.files?.[0];
+            currentTarget.value = "";
 
             if (file) {
               void open(file);

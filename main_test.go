@@ -13,6 +13,7 @@ func TestStaticOnly(t *testing.T) {
 		status       int
 	}{
 		{"GET", "/", 200},
+		{"GET", "/assets/", 404},
 		{"GET", "/docs/sample/kinds.yaml", 404},
 		{"POST", "/", 405},
 	} {

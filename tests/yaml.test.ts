@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readYaml, writeYaml } from "../src/yaml.ts";
+import { formatYaml, readYaml, writeYaml } from "../src/yaml.ts";
 
 const fixture = `# schema
 imports: [example]
@@ -43,4 +43,19 @@ test("重複キー、構文エラー、複数文書を拒否", () => {
   for (const input of ["kinds: {a: {}, a: {}}", "a: [", "a: 1\n---\nb: 2"]) {
     assert.throws(() => readYaml(input));
   }
+});
+
+test("BOM・CRLF、マージキーと引用キー、コメントを区別", () => {
+  const result = formatYaml("\uFEFFbase: &b {a: 1, # note\r\n b: 2}\r\nchild: {<<: *b}\r\nliteral: {'<<': 1}\r\n");
+
+  assert.doesNotMatch(result, /[\r\uFEFF]/);
+  assert.match(result, /# note/);
+  assert.match(result, /  <<: \*b/);
+  assert.match(result, /  '<<': 1/);
+});
+
+test("YAML バージョンごとの真偽値と丸めの防止", () => {
+  assert.match(formatYaml("isKey: yes"), /isKey: "yes"/);
+  assert.match(formatYaml("%YAML 1.1\n---\nisKey: yes"), /isKey: yes/);
+  assert.throws(() => formatYaml("x: 0.123456789123456789"), /数値/);
 });
