@@ -1,1 +1,5 @@
 /docs/sample/
+/node_modules/
+/dist/
+/bin/
+__pycache__/
