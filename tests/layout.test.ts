@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { definitions, layout } from "../src/layout.ts";
+import { editorState, openSchema } from "../src/model.ts";
+
+test("saved positions take priority over earlier automatic cards", () => {
+  const doc = openSchema(`
+kinds:
+  9: {pName: Shared, lName: 共通, properties: [{type: Meta}]}
+  1: {pName: Other}
+  last: {pName: Fixed}
+editor:
+  cards:
+    last: {x: 20, y: 20, detailed: true}
+`);
+  const cards = definitions(doc);
+  const [first, second, fixed] = layout(cards, editorState(doc).positions, 500);
+
+  assert.deepEqual(cards.map(card => card.id), ["9", "1", "last"]);
+  assert.equal(first.card.properties[0].type, "Meta");
+  assert.equal(first.card.logical, "共通");
+  assert.deepEqual(fixed.position, { x: 20, y: 20 });
+  assert.ok(first.position.y >= fixed.position.y + fixed.height);
+  assert.ok(second.position.y >= first.position.y + first.height);
+});

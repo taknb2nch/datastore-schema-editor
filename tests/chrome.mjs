@@ -17,17 +17,17 @@ try {
   });
 
   await page.goto("http://127.0.0.1:8080");
-  const card = page.getByText("カード A", { exact: true });
-  await card.waitFor();
+  const card = page.locator(".react-flow__node").first();
+  await page.locator("section").waitFor();
   assert.equal(server.exitCode, null);
 
   const requests = [];
   page.on("request", request => requests.push(request.url()));
   const input = page.locator("input[type=file]");
-  const button = page.getByRole("button", { name: "保存（ダウンロード）" });
+  const button = page.getByRole("button", { name: "Save" });
 
-  const create = page.getByRole("button", { name: "新規作成" });
-  const detail = page.getByRole("checkbox");
+  const create = page.getByRole("button", { name: "New" });
+  const detail = card.locator("button");
 
   async function open(buffer) {
     const before = await page.locator("section").getAttribute("data-reads");
@@ -68,20 +68,20 @@ try {
   assert.deepEqual(parse(saved.toString()), parse(fixture.toString()));
   await open(saved);
   assert.deepEqual(await download(), saved);
-  await detail.check();
+  await detail.click();
   page.once("dialog", dialog => dialog.dismiss());
   await create.click();
-  assert.ok(await detail.isChecked());
+  assert.equal(await detail.getAttribute("aria-expanded"), "true");
 
   page.once("dialog", dialog => dialog.dismiss());
   await open(initial);
-  assert.ok(await detail.isChecked());
+  assert.equal(await detail.getAttribute("aria-expanded"), "true");
 
   await open(Buffer.from("["));
   await page.getByRole("alert").waitFor();
   await open(Buffer.from([0xff]));
   await page.getByRole("alert").filter({ hasText: /utf-8/i }).waitFor();
-  assert.ok(await detail.isChecked());
+  assert.equal(await detail.getAttribute("aria-expanded"), "true");
 
   const edited = await download();
 
@@ -89,22 +89,77 @@ try {
     ...parse(fixture.toString()), editor: { cards: { example: { detailed: true } } },
   });
 
-  await detail.uncheck();
+  await detail.click();
   page.once("dialog", dialog => dialog.accept());
   await create.click();
   assert.deepEqual(await download(), initial);
   await open(edited);
-  assert.ok(await detail.isChecked());
+  assert.equal(await detail.getAttribute("aria-expanded"), "true");
   assert.deepEqual(await download(), edited);
 
   await open(Buffer.from("kinds: {}\nextra: 0.123456789123456789"));
-  await page.getByRole("alert").filter({ hasText: /保存できない/ }).waitFor();
+  await page.getByRole("alert").filter({ hasText: /Cannot save/ }).waitFor();
   assert.deepEqual(await download(), edited);
 
   const positioned = Buffer.from("kinds: {example: {pName: Example}}\neditor: {cards: {example: {x: 0, y: -2}}, viewport: {x: 1, y: 0, zoom: 1.5}}");
   await open(positioned);
-  await page.getByText(/配置済み 1 件.*倍率 1.5/).waitFor();
+  await card.waitFor();
+  const pane = await page.locator("main").boundingBox();
+  const restored = await card.boundingBox();
+
+  assert.equal(restored.x, pane.x + 1);
+  assert.equal(restored.y, pane.y - 3);
+  assert.equal(restored.width, 264 * 1.5);
   assert.deepEqual(parse((await download()).toString()), parse(positioned.toString()));
+
+  const kinds = {};
+
+  for (let index = 0; index < 32; index++) {
+    kinds["id" + index] = {
+      pName: "Record" + index, lName: "記録" + index,
+      properties: Array.from({ length: 24 }, (_, i) => ({
+        pName: "Field" + i, lName: "項目" + i, type: "string", isKey: i === 0,
+      })),
+    };
+  }
+
+  await open(Buffer.from(JSON.stringify({ kinds })));
+  const list = page.locator("nav button");
+
+  assert.deepEqual(await list.allTextContents(), Object.values(kinds).map(kind => kind.pName));
+  assert.equal(await page.locator("article").count(), 32);
+  await page.getByRole("button", { name: "Detailed", exact: true }).click();
+  await page.locator(".property").first().waitFor();
+
+  const rows = card.locator(".property");
+
+  assert.deepEqual(await rows.locator("span:first-of-type").allTextContents(),
+    kinds.id0.properties.map(field => field.pName));
+  assert.equal(await rows.first().textContent(), "KField0項目0string");
+
+  const boxes = await page.locator("article").evaluateAll(items =>
+    items.map(item => item.getBoundingClientRect().toJSON()));
+
+  for (const [i, a] of boxes.entries()) {
+    for (const b of boxes.slice(i + 1)) {
+      assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    }
+  }
+
+  await list.last().click();
+  await page.locator(".selected").filter({ hasText: "Record31" }).waitFor();
+  assert.equal(await list.last().getAttribute("aria-pressed"), "true");
+  await page.waitForFunction(() => {
+    const box = document.querySelector(".selected").getBoundingClientRect();
+
+    return box.top >= document.querySelector("main").getBoundingClientRect().top && box.bottom <= innerHeight;
+  });
+
+  await page.getByRole("button", { name: "Compact", exact: true }).click();
+  assert.equal(await page.locator(".property").count(), 0);
+  await download();
+  await open(fixture);
+  await card.waitFor();
 
   await page.evaluate(() => {
     URL.createObjectURL = () => { throw new Error("保存テスト"); };
@@ -113,7 +168,7 @@ try {
   let downloads = 0;
   page.on("download", () => downloads++);
   await button.click();
-  await page.getByRole("alert").filter({ hasText: /保存失敗/ }).waitFor();
+  await page.getByRole("alert").filter({ hasText: /Save failed/ }).waitFor();
   assert.equal(downloads, 0);
   assert.deepEqual(requests, []);
 
@@ -128,7 +183,7 @@ try {
 
   await drag(x + 20, y + 20, 80, 0);
   assert.ok((await card.boundingBox()).x > x + 50);
-  await drag(110, y, 0, 70);
+  await drag(pane.x + 600, pane.y + 110, 0, 70);
   assert.ok((await card.boundingBox()).y > y + 40);
   await page.mouse.wheel(0, -200);
   await page.waitForFunction(w => document.querySelector(".react-flow__node").getBoundingClientRect().width > w, width);
