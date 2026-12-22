@@ -113,6 +113,8 @@ settings:
 
 ## 4. 画面構成
 
+UI 文言は原則として英語とし、YAML に定義された名称や説明は翻訳せずに表示する。
+
 [datastore-console](https://github.com/taknb2nch/datastore-console) の一覧画面（`sample/datastore-console1.webp`）とダイアログ（`sample/datastore-console2.webp`）を外観の参考にする。技術スタックやディレクトリ構成の統一は求めない。
 
 - ヘッダー／ツールバー：新規作成、開く、保存（ダウンロード）、Kind の追加、表示操作。
