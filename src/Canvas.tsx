@@ -58,6 +58,7 @@ export function ViewControls({ empty }: { empty: boolean }) {
       <button aria-label="Zoom out" onClick={() => flow.zoomOut()}>−</button>
       <output aria-label="Zoom">{Number((zoom * 100).toPrecision(3))}%</output>
       <button aria-label="Zoom in" onClick={() => flow.zoomIn()}>+</button>
+      <button onClick={() => flow.zoomTo(1)}>100%</button>
       <button disabled={empty} onClick={() => flow.fitView({ padding: "5%" })}>Fit View</button>
     </div>
   );

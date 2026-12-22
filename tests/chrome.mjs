@@ -237,11 +237,26 @@ try {
 
   assert.equal(await dirty.count(), 0);
 
+  async function checkActualSize(before) {
+    const { width, height } = await page.locator("main").boundingBox();
+
+    await page.getByRole("button", { name: "100%", exact: true }).click();
+    await page.locator("output").filter({ hasText: /^100%$/ }).waitFor();
+    assert.equal(await dirty.count(), 0);
+
+    const after = parse((await download()).toString()).editor.viewport;
+
+    assert.equal(after.zoom, 1);
+    assert.ok(Math.abs(width / 2 - after.x - (width / 2 - before.x) / before.zoom) < 0.01);
+    assert.ok(Math.abs(height / 2 - after.y - (height / 2 - before.y) / before.zoom) < 0.01);
+  }
+
   const fitted = await download();
 
   assert.ok(parse(fitted.toString()).editor.viewport.zoom < 0.1);
   await open(fitted);
   assert.deepEqual(await download(), fitted);
+  await checkActualSize(parse(fitted.toString()).editor.viewport);
 
   const pair = {
     kinds: { a: { pName: "Alpha", extra: [null, ""] }, b: {}, c: {} },
@@ -311,6 +326,7 @@ try {
   await open(viewed);
   assert.deepEqual(await card.boundingBox(), rect);
   assert.deepEqual(await download(), viewed);
+  await checkActualSize(view);
   await list.first().click();
   await card.focus();
   await page.keyboard.press("ArrowRight");
