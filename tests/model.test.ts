@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { editorState, kinds, openSchema, saveSchema, updateSchema } from "../src/model.ts";
+import { canvasSnapshot, editorState, kinds, openSchema, saveSchema, updateSchema } from "../src/model.ts";
 
 const fixture = `# example
 imports: [time]
@@ -144,4 +144,20 @@ editor:
   assert.deepEqual(openSchema(saved.output).toJS().kinds.a.properties[0].tags,
     { a: "yes", b: "0123", c: "1.0", d: "2024-01-01", datastore: "-" });
   assert.deepEqual(saveSchema(openSchema(saved.output)), saved);
+});
+
+test("empty canvas keeps orphan settings and records fractional viewport changes", () => {
+  const empty = openSchema();
+  const initial = { x: 0, y: 0, zoom: 1 };
+  const viewport = { x: -11.25, y: 2.75, zoom: 0.375 };
+
+  assert.equal(canvasSnapshot(empty, new Map(), initial), empty);
+  assert.deepEqual(editorState(canvasSnapshot(empty, new Map(), viewport)).viewport, viewport);
+
+  const doc = openSchema("kinds: {}\neditor: {cards: {orphan: {x: 2, y: 3, future: true}}}");
+  const saved = saveSchema(canvasSnapshot(doc, new Map(), initial));
+  const restored = openSchema(saved.output);
+
+  assert.equal(restored.getIn(["editor", "cards", "orphan", "future"]), true);
+  assert.equal(saveSchema(canvasSnapshot(restored, new Map(), initial)).output, saved.output);
 });

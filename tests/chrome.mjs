@@ -21,6 +21,16 @@ try {
   await page.locator("section").waitFor();
   assert.equal(server.exitCode, null);
 
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+
+    const backgrounds = await page.locator("main, .react-flow, .react-flow__background").evaluateAll(
+      layers => layers.map(layer => getComputedStyle(layer).backgroundColor),
+    );
+
+    assert.deepEqual(backgrounds, ["rgb(244, 245, 247)", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"], colorScheme);
+  }
+
   const requests = [];
   page.on("request", request => requests.push(request.url()));
   const input = page.locator("input[type=file]");
@@ -65,7 +75,12 @@ try {
 
   const saved = await download();
 
-  assert.deepEqual(parse(saved.toString()), parse(fixture.toString()));
+  const viewport = { x: 0, y: 0, zoom: 1 };
+  const example = { x: 20, y: 20 };
+
+  assert.deepEqual(parse(saved.toString()), {
+    ...parse(fixture.toString()), editor: { cards: { example }, viewport },
+  });
   await open(saved);
   assert.deepEqual(await download(), saved);
   await detail.click();
@@ -86,7 +101,7 @@ try {
   const edited = await download();
 
   assert.deepEqual(parse(edited.toString()), {
-    ...parse(fixture.toString()), editor: { cards: { example: { detailed: true } } },
+    ...parse(fixture.toString()), editor: { cards: { example: { ...example, detailed: true } }, viewport },
   });
 
   await detail.click();
@@ -125,6 +140,8 @@ try {
 
   const individual = await download();
   const expected = parse(positioned.toString());
+  expected.editor.viewport.x = centered.x - pane.x;
+  expected.editor.viewport.y = centered.y - pane.y - expected.editor.cards.example.y * expected.editor.viewport.zoom;
   expected.editor.cards.example.detailed = true;
   assert.deepEqual(parse(individual.toString()), expected);
   await open(individual);
@@ -181,9 +198,11 @@ try {
 
   async function checkModes(detailed) {
     const output = await download();
-    const cards = Object.fromEntries(Object.keys(kinds).map(id => [id, { detailed }]));
+    const { viewport } = parse(output.toString()).editor;
+    const cards = Object.fromEntries(Object.keys(kinds).map((id, index) =>
+      [id, { detailed, x: 20 + index % 2 * 460, y: 20 + Math.floor(index / 2) * 624 }]));
 
-    assert.deepEqual(parse(output.toString()), { kinds, editor: { cards } });
+    assert.deepEqual(parse(output.toString()), { kinds, editor: { cards, viewport } });
     await open(output);
     assert.equal(await page.locator(".property").count(), detailed ? 32 * 24 : 0);
     assert.deepEqual(await download(), output);
@@ -202,6 +221,119 @@ try {
   await page.getByRole("button", { name: "Compact", exact: true }).click();
   assert.equal(await page.locator(".property").count(), 0);
   await checkModes(false);
+  const dirty = page.locator("header strong");
+  const fit = page.getByRole("button", { name: "Fit View" });
+
+  await fit.click();
+  await page.waitForFunction(() => {
+    const pane = document.querySelector("main").getBoundingClientRect();
+
+    return [...document.querySelectorAll("article")].every(item => {
+      const box = item.getBoundingClientRect();
+
+      return box.left >= pane.left && box.top >= pane.top && box.right <= pane.right && box.bottom <= pane.bottom;
+    });
+  });
+
+  assert.equal(await dirty.count(), 0);
+
+  async function checkActualSize(before) {
+    const { width, height } = await page.locator("main").boundingBox();
+
+    await page.getByRole("button", { name: "100%", exact: true }).click();
+    await page.locator("output").filter({ hasText: /^100%$/ }).waitFor();
+    assert.equal(await dirty.count(), 0);
+
+    const after = parse((await download()).toString()).editor.viewport;
+
+    assert.equal(after.zoom, 1);
+    assert.ok(Math.abs(width / 2 - after.x - (width / 2 - before.x) / before.zoom) < 0.01);
+    assert.ok(Math.abs(height / 2 - after.y - (height / 2 - before.y) / before.zoom) < 0.01);
+  }
+
+  const fitted = await download();
+
+  assert.ok(parse(fitted.toString()).editor.viewport.zoom < 0.1);
+  await open(fitted);
+  assert.deepEqual(await download(), fitted);
+  await checkActualSize(parse(fitted.toString()).editor.viewport);
+
+  const pair = {
+    kinds: { a: { pName: "Alpha", extra: [null, ""] }, b: {}, c: {} },
+    editor: { cards: { c: { x: 100, y: 350, other: true } }, viewport: { future: 42 } },
+  };
+
+  await open(Buffer.from(JSON.stringify(pair)));
+  await card.waitFor();
+  const left = pane.x;
+  const top = pane.y;
+
+  await page.keyboard.down("Shift");
+  await page.locator(".react-flow__pane.selection").waitFor();
+  // Enclose the first row while leaving the saved card at y=350 outside.
+  await drag(left + 5, top + 5, 760, 95);
+  await page.keyboard.up("Shift");
+  assert.equal(await page.locator("nav [aria-pressed=true]").count(), 2);
+  assert.equal(await dirty.count(), 0);
+
+  await page.mouse.move(left + 350, top + 40);
+  await page.mouse.down();
+  await page.mouse.move(left + 410, top + 120, { steps: 10 });
+  assert.equal(await dirty.count(), 0);
+  await page.mouse.up();
+  await dirty.waitFor();
+
+  const first = await card.boundingBox();
+  const xMoved = first.x - left;
+  const yMoved = first.y - top;
+
+  assert.ok(xMoved > 60 && yMoved > 80);
+  const grouped = await download();
+
+  assert.deepEqual(parse(grouped.toString()), {
+    kinds: pair.kinds,
+    editor: {
+      cards: { ...pair.editor.cards, a: { x: xMoved, y: yMoved }, b: { x: xMoved + 460, y: yMoved } },
+      viewport: { ...viewport, future: 42 },
+    },
+  });
+
+  await open(grouped);
+  assert.deepEqual(await download(), grouped);
+  await drag(left + 120, top + 370, 50, 30);
+  await dirty.waitFor();
+  const third = await page.locator("article").last().boundingBox();
+
+  assert.ok(third.x > left + 130 && third.y > top + 365);
+  await open(Buffer.from("["));
+  await page.getByRole("alert").waitFor();
+  assert.equal(await dirty.count(), 1);
+  assert.deepEqual(parse((await download()).toString()).editor.cards.c, { x: third.x - left, y: third.y - top, other: true });
+
+  await drag(left + 900, top + 300, -60, 40);
+  assert.equal(await dirty.count(), 0);
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.locator("output").filter({ hasNotText: /^100%$/ }).waitFor();
+  assert.equal(await dirty.count(), 0);
+
+  const viewed = await download();
+  const view = parse(viewed.toString()).editor.viewport;
+  const rect = await card.boundingBox();
+
+  assert.ok(view.zoom > 1);
+  assert.ok(Math.abs(rect.x - left - view.x - xMoved * view.zoom) < 0.01);
+  assert.ok(Math.abs(rect.y - top - view.y - yMoved * view.zoom) < 0.01);
+  await open(viewed);
+  assert.deepEqual(await card.boundingBox(), rect);
+  assert.deepEqual(await download(), viewed);
+  await checkActualSize(view);
+  await list.first().click();
+  await card.focus();
+  await page.keyboard.press("ArrowRight");
+  await dirty.waitFor();
+  assert.ok(parse((await download()).toString()).editor.cards.a.x > xMoved);
+  assert.equal(await dirty.count(), 0);
+
   await open(fixture);
   await card.waitFor();
 

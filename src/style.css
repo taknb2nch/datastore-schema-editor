@@ -38,7 +38,7 @@ h2 span { font-size: 13px; color: #556a81; }
 nav { overflow: auto; padding: 0 8px 10px; }
 nav button { display: block; width: 100%; border: 0; text-align: left; padding: 7px 9px; }
 nav button[aria-pressed=true] { box-shadow: inset 3px 0 var(--blue); }
-main { position: relative; min-width: 0; min-height: 0; background: #f5f7fa; }
+main { position: relative; min-width: 0; min-height: 0; background: #f4f5f7; }
 main p { position: absolute; inset: 40% 0 auto; text-align: center; color: #526781; pointer-events: none; }
 
 article {
@@ -71,4 +71,6 @@ article {
 .property:hover { background: #eef5ff; }
 span, .title strong, nav button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.react-flow__controls button { padding: 4px; border-radius: 0; }
+.view { display: flex; align-items: center; gap: 4px; margin-left: 10px; }
+.view output { min-width: 60px; text-align: center; font-variant-numeric: tabular-nums; }
+.view button:last-child { margin-left: 4px; }
