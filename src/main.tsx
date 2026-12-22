@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Background, Controls, ReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { formatYaml } from "./yaml";
+import { editorState, kinds, openSchema, saveSchema, updateSchema } from "./model";
 import "./style.css";
 
 const cards = ["A", "B"].map((id, index) => ({
@@ -21,44 +21,60 @@ async function prepare(file: File) {
     throw new Error("UTF-8 の YAML ファイルを選択してください。");
   }
 
-  const output = formatYaml(source);
-
-  return new Blob([output], { type: "application/yaml" });
+  return openSchema(source);
 }
 
-function FileProbe() {
-  const [result, setResult] = useState<Blob>();
+function FilePanel() {
+  const [doc, setDoc] = useState(() => openSchema());
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const { viewport, positions, details } = editorState(doc);
+  const first = kinds(doc).keys().next().value;
+
+  function replace(next: typeof doc) {
+    if (dirty && !window.confirm("未保存の変更を破棄しますか？")) return;
+
+    setDoc(next);
+    setDirty(false);
+    setError("");
+    setWarnings([]);
+  }
 
   async function open(file: File) {
     setBusy(true);
-    setError("");
-    setResult(undefined);
 
     try {
-      setResult(await prepare(file));
+      replace(await prepare(file));
     } catch (cause) {
-      setError(String(cause));
+      setError("読み込み失敗 " + String(cause));
     } finally {
       setBusy(false);
     }
   }
 
   function download() {
-    if (!result) {
-      return;
-    }
+    setError("");
 
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(result);
-    link.download = "preview.yaml";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    try {
+      const saved = saveSchema(doc);
+      setWarnings(saved.warnings);
+
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([saved.output], { type: "application/yaml" }));
+      link.download = "kinds.yaml";
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      link.click();
+      setDirty(false);
+    } catch (cause) {
+      setError("保存失敗 " + String(cause));
+    }
   }
 
   return (
     <section>
+      <button disabled={busy} onClick={() => replace(openSchema())}>新規作成</button>
       <label>
         ローカル YAML　
         <input type="file" accept=".yaml,.yml" disabled={busy}
@@ -71,7 +87,20 @@ function FileProbe() {
             }
           }} />
       </label>
-      <button disabled={!result} onClick={download}>整形してダウンロード</button>
+      <button disabled={busy} onClick={download}>保存（ダウンロード）</button>
+      <span>{kinds(doc).size} Kind　配置済み {positions.size} 件　倍率 {viewport.zoom}</span>
+      {first !== undefined && (
+        <label>
+          <input type="checkbox" disabled={busy} checked={details.get(first) ?? false}
+            onChange={event => {
+              const values = new Map([[first, { detailed: event.target.checked }]]);
+              setDoc(updateSchema(doc, { type: "cards", values }));
+              setDirty(true);
+            }} />
+          {first} の詳細表示設定（保存確認用）
+        </label>
+      )}
+      {warnings.length > 0 && <pre role="status">{warnings.join("\n")}</pre>}
       {error && <pre role="alert">{error}</pre>}
     </section>
   );
@@ -82,8 +111,8 @@ function App() {
     <>
       <header>
         <h1>Datastore Schema Editor <small>技術検証</small></h1>
-        <FileProbe />
-        <p>下のカードは操作確認用です。Shift＋ドラッグで範囲選択、背景ドラッグで移動、ホイールでズームできます。配置は保存されません。</p>
+        <FilePanel />
+        <p>下の固定カードは YAML と独立した操作確認用です。Shift＋ドラッグで範囲選択、背景ドラッグで移動、ホイールでズームできます。配置は保存されません。</p>
       </header>
       <main>
         <ReactFlow defaultNodes={cards} fitView fitViewOptions={{ maxZoom: 1 }}
