@@ -25,10 +25,10 @@ export type Definition = ReturnType<typeof definitions>[number];
 type Point = { x: number; y: number };
 type Box = Point & { width: number; height: number };
 
-function size(card: Definition) {
+function size(card: Definition, detailed = card.detailed) {
   return {
-    width: card.detailed ? 440 : 264,
-    height: 54 + (card.detailed ? 22 * (1 + card.properties.length) : 0),
+    width: detailed ? 440 : 264,
+    height: 54 + (detailed ? 22 * (1 + card.properties.length) : 0),
   };
 }
 
@@ -39,7 +39,7 @@ export function layout(cards: Definition[], fixed: Map<string, Point>, available
   for (const card of cards) {
     const point = fixed.get(card.id);
 
-    if (point) occupied.push({ ...point, ...size(card) });
+    if (point) occupied.push({ ...point, ...size(card, true) });
   }
 
   let x = gap;
@@ -47,10 +47,11 @@ export function layout(cards: Definition[], fixed: Map<string, Point>, available
   let bottom = gap;
 
   return cards.map(card => {
-    const { width, height } = size(card);
+    const dimensions = size(card);
+    const { width, height } = size(card, true);
     const saved = fixed.get(card.id);
 
-    if (saved) return { card, position: saved, width, height };
+    if (saved) return { card, position: saved, ...dimensions };
 
     // Advance past saved rectangles, wrapping at the initial canvas width.
     while (true) {
@@ -73,6 +74,6 @@ export function layout(cards: Definition[], fixed: Map<string, Point>, available
     x += width + gap;
     bottom = Math.max(bottom, y + height + gap);
 
-    return { card, position, width, height };
+    return { card, position, ...dimensions };
   });
 }

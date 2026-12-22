@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Canvas } from "./Canvas";
+import { ReactFlowProvider } from "@xyflow/react";
+import { Canvas, ViewControls } from "./Canvas";
 import { definitions } from "./layout";
 import "@xyflow/react/dist/style.css";
 import { openSchema, saveSchema, updateSchema } from "./model";
@@ -29,6 +30,7 @@ function FilePanel() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const [revision, setRevision] = useState(0);
+  const snapshot = useRef<() => typeof doc>(null);
   const cards = useMemo(() => definitions(doc), [doc]);
 
   function toggle(detailed: boolean, id?: string) {
@@ -90,7 +92,7 @@ function FilePanel() {
     setError("");
 
     try {
-      const saved = saveSchema(doc);
+      const saved = saveSchema(snapshot.current!());
       setWarnings(saved.warnings);
 
       const link = document.createElement("a");
@@ -105,7 +107,7 @@ function FilePanel() {
   }
 
   return (
-    <>
+    <ReactFlowProvider key={revision}>
       <header>
         <h1>Datastore Schema Editor</h1>
         <span title={filename}>{filename}</span>
@@ -124,6 +126,7 @@ function FilePanel() {
             }
           }} />
         <button disabled={busy} onClick={download}>Save</button>
+        <ViewControls empty={!cards.length} />
         <div className="modes">
           All kinds
           {[false, true].map(mode => (
@@ -135,8 +138,8 @@ function FilePanel() {
       </section>
       {warnings.length > 0 && <pre role="status">{warnings.join("\n")}</pre>}
       {error && <pre role="alert">{error}</pre>}
-      <Canvas key={revision} doc={doc} cards={cards} toggle={toggle} busy={busy} />
-    </>
+      <Canvas ref={snapshot} onMove={() => setDirty(true)} doc={doc} cards={cards} toggle={toggle} busy={busy} />
+    </ReactFlowProvider>
   );
 }
 

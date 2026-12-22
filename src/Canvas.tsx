@@ -1,7 +1,8 @@
-import { createContext, useContext, useLayoutEffect, useRef } from "react";
-import { Background, Controls, ReactFlow, useNodesState, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
+import { createContext, useContext, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
+import { Background, ReactFlow, useNodesState, useReactFlow, useViewport, type NodeChangeset, type XYPosition, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import type { Document } from "yaml";
-import { editorState } from "./model";
+import { editorState, updateSchema } from "./model";
+import { moveCards } from "./state";
 import { layout, type Definition } from "./layout";
 
 type Toggle = (detailed: boolean, id?: string) => boolean;
@@ -48,19 +49,40 @@ function KindCard({ data }: NodeProps<Card>) {
 
 const nodeTypes = { kind: KindCard };
 
-type Props = { doc: Document; cards: Definition[]; toggle: Toggle; busy: boolean };
+export function ViewControls({ empty }: { empty: boolean }) {
+  const flow = useReactFlow();
+  const { zoom } = useViewport();
 
-export function Canvas({ doc, cards, toggle, busy }: Props) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<Card>([]);
+  return (
+    <div className="view">
+      <button aria-label="Zoom out" onClick={() => flow.zoomOut()}>−</button>
+      <output aria-label="Zoom">{Number((zoom * 100).toPrecision(3))}%</output>
+      <button aria-label="Zoom in" onClick={() => flow.zoomIn()}>+</button>
+      <button disabled={empty} onClick={() => flow.fitView({ padding: "5%" })}>Fit View</button>
+    </div>
+  );
+}
+
+type Props = {
+  doc: Document;
+  cards: Definition[];
+  toggle: Toggle;
+  busy: boolean;
+  onMove: () => void;
+  ref: Ref<() => Document>;
+};
+
+export function Canvas({ doc, cards, toggle, busy, onMove, ref }: Props) {
+  const [nodes, setNodes, apply] = useNodesState<Card>([]);
   const flow = useRef<ReactFlowInstance<Card> | null>(null);
   const pane = useRef<HTMLElement>(null);
-  const pendingFocus = useRef<string | undefined>(undefined);
-  const moved = useRef(new Map<string, { x: number; y: number }>());
-  const { viewport } = editorState(doc);
+  const positions = useRef(new Map<string, XYPosition>());
+  const { viewport, positions: saved } = editorState(doc);
 
   useLayoutEffect(() => {
-    const fixed = new Map([...editorState(doc).positions, ...moved.current]);
+    const fixed = positions.current.size ? positions.current : saved;
     const boxes = layout(cards, fixed, pane.current!.clientWidth);
+    positions.current = new Map(boxes.map(box => [box.card.id, box.position]));
 
     setNodes(previous => {
       const selected = new Set(previous.filter(node => node.selected).map(node => node.id));
@@ -78,21 +100,46 @@ export function Canvas({ doc, cards, toggle, busy }: Props) {
     });
   }, [cards, doc, setNodes]);
 
-  function toggleCard(detailed: boolean, id: string) {
-    if (toggle(detailed, id)) pendingFocus.current = id;
+  function onNodesChange(changes: NodeChangeset<Card>) {
+    apply(changes);
+
+    // React Flow emits all final positions together, including selection drags.
+    const moved = new Map<string, XYPosition>();
+
+    for (const change of changes.getByType("position")) {
+      if (change.dragging || !change.position) continue;
+
+      const card = nodes.find(node => node.id === change.id)?.data;
+
+      if (!card) continue;
+
+      const old = positions.current.get(card.id);
+
+      if (old?.x !== change.position.x || old.y !== change.position.y) {
+        moved.set(card.id, change.position);
+      }
+    }
+
+    if (moved.size) {
+      positions.current = moveCards(positions.current, moved);
+      onMove();
+    }
   }
 
-  // An expanded card can wrap onto another row, outside the current viewport.
-  useLayoutEffect(() => {
-    if (pendingFocus.current === undefined) return;
+  useImperativeHandle(ref, () => () => {
+    const values = new Map(Array.from(positions.current, ([id, position]) => [id, { position }]));
+    const value = flow.current?.getViewport() ?? viewport;
 
-    const target = nodes.find(node => node.data.id === pendingFocus.current);
-    pendingFocus.current = undefined;
+    if (!values.size && !doc.has("editor") && !value.x && !value.y && value.zoom === 1) {
+      return doc;
+    }
 
-    if (target) focus(target, true);
-  }, [nodes]);
+    const placed = updateSchema(doc, { type: "cards", values });
 
-  function focus(target: Card, onlyIfOutside = false) {
+    return updateSchema(placed, { type: "viewport", value });
+  });
+
+  function focus(target: Card) {
     setNodes(current => current.map(node => ({ ...node, selected: node.id === target.id })));
 
     const { x, y } = target.position;
@@ -101,17 +148,9 @@ export function Canvas({ doc, cards, toggle, busy }: Props) {
     const paneHeight = pane.current!.clientHeight;
     const paneWidth = pane.current!.clientWidth;
     const view = flow.current?.getViewport() ?? viewport;
-    const left = view.x + x * view.zoom;
-    const top = view.y + y * view.zoom;
-
-    if (onlyIfOutside && left >= 0 && top >= 0 &&
-        left + width * view.zoom <= paneWidth && top + height * view.zoom <= paneHeight) {
-      return;
-    }
-
     const zoom = Math.min(view.zoom, (paneWidth - 40) / width, (paneHeight - 40) / height);
 
-    void flow.current?.setCenter(x + width / 2, y + height / 2, { zoom: Math.max(Math.min(view.zoom, 0.1), zoom) });
+    void flow.current?.setCenter(x + width / 2, y + height / 2, { zoom: Math.max(Number.EPSILON, zoom) });
   }
 
   return (
@@ -126,16 +165,13 @@ export function Canvas({ doc, cards, toggle, busy }: Props) {
         </nav>
       </aside>
       <main ref={pane}>
-        <ControlsContext.Provider value={{ busy, toggle: toggleCard }}>
+        <ControlsContext.Provider value={{ busy, toggle }}>
           <ReactFlow nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
             onInit={instance => { flow.current = instance; }}
-            onNodeDragStop={(_, __, dragged) => {
-              for (const node of dragged) moved.current.set(node.data.id, node.position);
-            }}
-            defaultViewport={viewport} minZoom={Math.min(0.1, viewport.zoom)} maxZoom={Math.max(2, viewport.zoom)}
+            autoPanOnNodeDrag={false} autoPanOnSelection={false} nodesDraggable={!busy} selectionKeyCode="Shift"
+            defaultViewport={viewport} minZoom={Math.min(Number.EPSILON, viewport.zoom)} maxZoom={Math.max(2, viewport.zoom)}
             nodesConnectable={false} deleteKeyCode={null}>
-            <Background gap={20} color="#c9d4df" />
-            <Controls position="bottom-right" showInteractive={false} />
+            <Background gap={22} size={1} color="#d1d6dc" />
           </ReactFlow>
         </ControlsContext.Provider>
         {!cards.length && <p>Open a YAML file to view its kinds.</p>}

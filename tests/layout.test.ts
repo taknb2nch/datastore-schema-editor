@@ -44,3 +44,13 @@ editor:
   assert.ok(first.position.y >= b.position.y + b.height);
   assert.ok(second.position.y >= first.position.y + first.height);
 });
+
+test("compact cards reserve space for expansion without changing coordinates", () => {
+  const cards = definitions(openSchema("kinds: {a: {properties: [{type: string}]}, b: {}, c: {}}"));
+  const compact = layout(cards, new Map(), 980);
+  const expanded = layout(cards.map(card => ({ ...card, detailed: true })), new Map(), 980);
+
+  assert.deepEqual(compact.map(box => box.position), expanded.map(box => box.position));
+  assert.ok(compact[1].position.x >= compact[0].position.x + expanded[0].width);
+  assert.ok(compact[2].position.y >= compact[0].position.y + expanded[0].height);
+});
