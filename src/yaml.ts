@@ -1,13 +1,41 @@
-import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
+import { type Document, isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
 export function readYaml(source: string) {
   const doc = parseDocument(source, { intAsBigInt: true });
+
+  // 重複したプロパティタグだけは Pair のまま保持し、保存時に通知する。
+  if (doc.errors.some(error => error.code === "DUPLICATE_KEY")) {
+    const offsets = new Set<number>();
+    const kinds = doc.get("kinds");
+
+    if (isMap(kinds)) {
+      for (const { value } of kinds.items) {
+        const properties = isMap(value) && value.get("properties");
+
+        if (!isSeq(properties)) continue;
+
+        for (const property of properties.items) {
+          const tags = isMap(property) && property.get("tags");
+
+          if (!isMap(tags)) continue;
+
+          for (const { key } of tags.items) {
+            if (isScalar(key) && key.range) offsets.add(key.range[0]);
+          }
+        }
+      }
+    }
+
+    doc.errors = doc.errors.filter(error => error.code !== "DUPLICATE_KEY" || !offsets.has(error.pos[0]));
+  }
+
   const issue = doc.errors[0] ?? doc.warnings[0];
 
   if (issue) {
     throw issue;
   }
 
+  checkAliases(doc);
   doc.setSchema(doc.directives.yaml.version, { compat: "yaml-1.1" });
   // yaml.v3 では引用した << はマージキーとして扱われない。
   doc.schema.compat = doc.schema.compat?.filter(tag => tag.tag !== "tag:yaml.org,2002:merge") ?? null;
@@ -15,7 +43,15 @@ export function readYaml(source: string) {
   return doc;
 }
 
-export function writeYaml(doc: ReturnType<typeof readYaml>) {
+export function checkAliases(doc: Document) {
+  visit(doc, (_, node) => {
+    if (isAlias(node) && !node.resolve(doc)) {
+      throw new Error("参照先のないエイリアス " + node.source);
+    }
+  });
+}
+
+export function writeYaml(doc: Document) {
   return doc.toString({
     collectionStyle: "block",
     indent: 2,
@@ -24,7 +60,7 @@ export function writeYaml(doc: ReturnType<typeof readYaml>) {
 }
 
 // オブジェクトへの変換で失われる順序とエイリアスも比較する。
-function content(doc: ReturnType<typeof readYaml>) {
+function content(doc: Document) {
   const values: unknown[] = [];
 
   visit(doc, (_, node) => {
@@ -50,7 +86,10 @@ function content(doc: ReturnType<typeof readYaml>) {
 }
 
 export function formatYaml(source: string) {
-  const doc = readYaml(source);
+  return checkedYaml(readYaml(source));
+}
+
+export function checkedYaml(doc: Document) {
   const before = content(doc);
   const output = writeYaml(doc);
   const saved = readYaml(output);
