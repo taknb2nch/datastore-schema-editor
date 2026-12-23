@@ -27,6 +27,7 @@ function Modal({ title, cancel, children, large = false }: {
 
 function Tags({ row, close, apply }: { row: Row; close: () => void; apply: (tags: Tag[]) => void }) {
   const [tags, setTags] = useState(row.tags);
+  const risky = tags.some(t => !t.key || /[\s:"\x60\x00-\x1f\x7f]/.test(t.key) || /["\x60\n\r\\]/.test(t.value));
   const duplicate = new Set(tags.map(t => t.key)).size !== tags.length;
 
   return (
@@ -42,6 +43,7 @@ function Tags({ row, close, apply }: { row: Row; close: () => void; apply: (tags
           </div>
         ))}
       </div>
+      {risky && <pre role="status">This tag may produce an invalid Go struct tag. Check the name and quoting.</pre>}
       {duplicate && <pre role="alert">Duplicate tag name.</pre>}
       <footer>
         <button onClick={() => setTags([...tags, { key: "", value: "" }])}>Add Tag</button>
@@ -124,6 +126,12 @@ export function KindEditor({ doc, id, close, commit }: Props) {
         <label><input type="checkbox" checked={data.deprecated} onChange={e => setData({ ...data, deprecated: e.target.checked })} />Deprecated</label>
       </div>
       {data.pName !== original.pName && !deleting && warning}
+      {rows.some(row => row.invalid) && (
+        <pre role="status">Conflicting or unsupported tags are preserved. Fix them in YAML to edit Tags or Key.</pre>
+      )}
+      {[data, ...rows].some(item => item.pName.trim() !== item.pName) && (
+        <pre role="status">Physical Name contains leading or trailing whitespace.</pre>
+      )}
       <datalist id="types">{[...options].map(type => <option key={type} value={type} />)}</datalist>
       <div className="grid">
         <table>
@@ -139,14 +147,14 @@ export function KindEditor({ doc, id, close, commit }: Props) {
                   <td key={field}><input aria-label={field} list={field === "type" ? "types" : undefined}
                     value={row[field]} onChange={e => change(i, { [field]: e.target.value })} /></td>
                 ))}
-                <td><input aria-label="Key" type="checkbox" checked={row.isKey} onChange={e => {
+                <td><input aria-label="Key" disabled={row.invalid} type="checkbox" checked={row.isKey} onChange={e => {
                   const copy = structuredClone(row);
                   setKey(copy, e.target.checked, message => window.confirm(message));
                   change(i, copy);
                 }} /></td>
                 <td><input aria-label="Embedded" type="checkbox" checked={row.isEmbedded}
                   onChange={e => change(i, { isEmbedded: e.target.checked })} /></td>
-                <td><button aria-label="Tags" onClick={() => showTags(true)}>
+                <td><button aria-label="Tags" disabled={row.invalid} onClick={() => showTags(true)}>
                   {row.invalid ? "Check YAML" : row.tags.map(t => t.key + ": " + t.value).join(", ") || "+ Tags"}
                 </button></td>
                 <td><textarea aria-label="Description" rows={1} value={row.description}

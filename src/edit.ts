@@ -4,8 +4,8 @@ import { definitions } from "./layout.ts";
 import { checkAliases, writeYaml } from "./yaml.ts";
 
 export function newId(doc: Document, name: string) {
-  const words = name.replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
-    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").toLowerCase().match(/[\p{L}\p{N}]+/gu);
+  const words = name.replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().match(/[a-z0-9]+/g);
   const base = words?.map((word, i) => i ? word[0].toUpperCase() + word.slice(1) : word).join("") || "kind";
   const cards = entries(doc.getIn(["editor", "cards"]), "editor.cards");
   const used = kinds(doc);
@@ -89,11 +89,10 @@ function validate(doc: Document, data: Draft, id?: string) {
     if (!row.isEmbedded && !row.pName.trim()) throw Error(at + "Physical Name is required unless embedded.");
     if (names.has(row.pName)) throw Error(at + "Duplicate Physical Name.");
     if (!row.type.trim()) throw Error(at + "Type is required.");
-    if (row.invalid) throw Error(at + "Cannot safely edit conflicting, duplicate or unsupported YAML tags.");
-    if (new Set(row.tags.map(t => t.key)).size !== row.tags.length) throw Error(at + "Duplicate tag name.");
+    if (!row.invalid && new Set(row.tags.map(t => t.key)).size !== row.tags.length) throw Error(at + "Duplicate tag name.");
     if (row.isKey && key) throw Error(at + "Only one Key is allowed.");
 
-    if (row.isKey && !row.tags.some(t => t.key === "datastore" && t.value === "-")) {
+    if (!row.invalid && row.isKey && !row.tags.some(t => t.key === "datastore" && t.value === "-")) {
       throw Error(at + 'Key requires datastore tag "-".');
     }
 
@@ -147,6 +146,8 @@ function patchTags(doc: Document, node: YAMLMap, tags: Tag[]) {
 }
 
 export function commitKind(source: Document, data: Draft, id?: string) {
+  if (id !== undefined && JSON.stringify(data) === JSON.stringify(draft(source, id))) return source;
+
   validate(source, data, id);
 
   const { rows, ...values } = data;
@@ -165,10 +166,20 @@ export function commitKind(source: Document, data: Draft, id?: string) {
     list.items = rows.map(({ index, tags, invalid, ...values }) => {
       const node = index === undefined ? doc.createNode({}) : list.items[index];
 
-      if (!isMap(node) || invalid) throw Error("Invalid property.");
+      if (!isMap(node)) throw Error("Invalid property.");
 
-      patch(doc, node, values);
-      patchTags(doc, node, tags);
+      const { description, deprecated, ...basic } = values;
+      patch(doc, node, basic);
+
+      if (invalid) {
+        const before = property(doc, node);
+
+        if (JSON.stringify(before.tags) !== JSON.stringify(tags)) throw Error("Cannot replace unsupported YAML tags.");
+      } else {
+        patchTags(doc, node, tags);
+      }
+
+      patch(doc, node, { description, deprecated });
 
       return node;
     });
@@ -196,7 +207,14 @@ export function references(doc: Document, id: string) {
 
   function scan(node: unknown, path: string) {
     if (isMap(node)) {
-      for (const pair of node.items) scan(pair.value, path + "." + pair.key);
+      for (const pair of node.items) {
+        const key = String(pair.key);
+        const internal = matches(key, id);
+
+        if (internal || matches(key, name)) found.push(path + " (mapping key)");
+
+        scan(pair.value, path + "." + (internal ? "*" : key));
+      }
     } else if (isSeq(node)) {
       node.items.forEach((item, i) => scan(item, path + "[" + i + "]"));
     } else if (isScalar(node) && (matches(String(node), name) || matches(String(node), id))) {

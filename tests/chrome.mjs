@@ -361,7 +361,13 @@ editor: {cards: {order: {detailed: true}, basket: {x: 520, y: 50}}}
   await action("OK");
   await editor.getByRole("alert").filter({ hasText: /already/ }).waitFor();
   await physical.fill("CatalogItem");
-  await editor.getByRole("status").waitFor();
+  const notice = await editor.getByRole("status").innerText();
+  assert.match(notice, /Basket.Items/);
+  assert.match(notice, /settings.model.accessors/);
+  await editor.locator(".basic textarea").fill("Catalog");
+  await editor.locator(".basic input[type=checkbox]").check();
+  await gridRows.first().getByLabel("required").check();
+  await gridRows.first().getByLabel("deprecated").check();
   const key = gridRows.first().getByLabel("Key", { exact: true });
 
   page.once("dialog", d => d.dismiss());
@@ -397,6 +403,13 @@ editor: {cards: {order: {detailed: true}, basket: {x: 520, y: 50}}}
   await action("OK");
   await list.last().filter({ hasText: "Order" }).waitFor();
   assert.equal(await list.last().getAttribute("aria-pressed"), "true");
+  const bounds = await page.locator("article").evaluateAll(cards => cards.map(card => card.getBoundingClientRect().toJSON()));
+  const added = bounds.pop();
+
+  for (const box of bounds) {
+    assert.ok(added.right <= box.left || added.left >= box.right || added.bottom <= box.top || added.top >= box.bottom);
+  }
+
   await shot("canvas");
   const changed = await download();
   const result = parse(changed.toString());
@@ -405,6 +418,12 @@ editor: {cards: {order: {detailed: true}, basket: {x: 520, y: 50}}}
   assert.deepEqual(result.editor.cards.order, { x: moved.x - left, y: moved.y - top, detailed: true });
   assert.deepEqual(result.editor.cards.basket, { x: 520, y: 50 });
   assert.deepEqual(result.editor.viewport, viewport);
+  assert.equal(result.kinds.basket.properties[0].type, "[]*model.Product");
+  assert.equal(result.settings.model.accessors[0].kind, "Product");
+  assert.equal(result.kinds.order.description, "Catalog");
+  assert.equal(result.kinds.order.deprecated, true);
+  assert.equal(result.kinds.order.properties[0].required, true);
+  assert.equal(result.kinds.order.properties[0].deprecated, true);
   assert.equal(result.kinds.order.properties[0].extra, true);
   assert.deepEqual(result.kinds.order.properties[0].tags, { datastore: "-", json: "", custom: "" });
   assert.equal(result.kinds.order.properties[1].description, "line one\nline two");

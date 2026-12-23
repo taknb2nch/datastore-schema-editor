@@ -115,3 +115,25 @@ test("quote arbitrary tag keys for yaml.v3", () => {
   assert.match(saved, /"<<": ""/);
   assert.equal(saveSchema(openSchema(saved)).output, saved);
 });
+
+test("reject non-map rows at load and preserve ambiguous tags during unrelated edits", () => {
+  assert.throws(() => openSchema("kinds: {a: {properties: [null, {pName: A, type: string}]}}"), /properties/);
+
+  const doc = openSchema(`kinds:
+  legacy:
+    pName: Old
+    properties:
+      - {pName: A, type: string, tag: 'json:"first"', tags: {json: second}}
+settings: {custom: {legacy: true}}
+`);
+  const data = draft(doc, "legacy");
+
+  assert.equal(data.rows[0].invalid, true);
+  assert.equal(commitKind(doc, data, "legacy"), doc);
+  assert.deepEqual(references(doc, "legacy"), ["settings.custom (mapping key)"]);
+  assert.equal(newId(doc, "日本語"), "kind");
+  data.description = "Changed";
+  const saved = saveSchema(commitKind(doc, data, "legacy"));
+  assert.equal(saved.warnings.length, 1);
+  assert.deepEqual(openSchema(saved.output).toJS().kinds.legacy.properties, doc.toJS().kinds.legacy.properties);
+});
