@@ -334,6 +334,113 @@ try {
   assert.ok(parse((await download()).toString()).editor.cards.a.x > xMoved);
   assert.equal(await dirty.count(), 0);
 
+  await open(Buffer.from(`kinds:
+  order: {pName: Product, properties: [{pName: Title, type: string, tags: {datastore: ",noindex", json: ""}, extra: true}]}
+  basket: {pName: Basket, properties: [{pName: Items, type: "[]*model.Product"}]}
+settings: {model: {accessors: [{kind: Product}]}}
+editor: {cards: {order: {detailed: true}, basket: {x: 520, y: 50}}}
+`));
+  await card.waitFor();
+  const editor = page.locator("dialog.editor");
+  const action = name => page.getByRole("button", { name, exact: true }).click();
+  const physical = editor.getByLabel("Physical Name", { exact: true });
+  const gridRows = editor.locator("tbody tr");
+  const shot = async name => {
+    if (process.env.SCREENSHOTS) await page.screenshot({ path: process.env.SCREENSHOTS + "/" + name + ".png" });
+  };
+
+  await card.locator(".title strong").dblclick();
+  await action("OK");
+  assert.equal(await dirty.count(), 0);
+  await drag(left + 90, top + 40, 35, 45);
+  await dirty.waitFor();
+  const moved = await card.boundingBox();
+
+  await card.locator(".title strong").dblclick();
+  await physical.fill("Basket");
+  await action("OK");
+  await editor.getByRole("alert").filter({ hasText: /already/ }).waitFor();
+  await physical.fill("CatalogItem");
+  await editor.getByRole("status").waitFor();
+  const key = gridRows.first().getByLabel("Key", { exact: true });
+
+  page.once("dialog", d => d.dismiss());
+  await key.click();
+  assert.equal(await key.isChecked(), false);
+  page.once("dialog", d => d.accept());
+  await key.check();
+  await action("Tags");
+  await action("Add Tag");
+  const tags = page.getByRole("dialog", { name: "Tags" });
+  await tags.getByLabel("key").last().fill("custom");
+  await tags.getByRole("button", { name: "OK" }).click();
+  await action("Insert Row");
+  await gridRows.last().getByLabel("Embedded").check();
+  await gridRows.last().getByLabel("type", { exact: true }).fill("[]*model.Base");
+  await gridRows.last().getByLabel("Description").fill("line one\nline two");
+  await action("Move Up");
+  await action("Move Down");
+  await action("Insert Row");
+  await action("Delete Row");
+  await action("OK");
+  await list.first().filter({ hasText: "CatalogItem" }).waitFor();
+  assert.equal((await card.boundingBox()).x, moved.x);
+  assert.equal(await card.locator(".property").count(), 2);
+  await action("Add Kind");
+  await physical.fill("Order");
+  await action("Insert Row");
+  await gridRows.first().getByLabel("pName").fill("Number");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "lName");
+  await gridRows.first().getByLabel("type", { exact: true }).fill("int64");
+  await shot("add");
+  await action("OK");
+  await list.last().filter({ hasText: "Order" }).waitFor();
+  assert.equal(await list.last().getAttribute("aria-pressed"), "true");
+  await shot("canvas");
+  const changed = await download();
+  const result = parse(changed.toString());
+
+  assert.deepEqual(Object.keys(result.kinds), ["order", "basket", "order2"]);
+  assert.deepEqual(result.editor.cards.order, { x: moved.x - left, y: moved.y - top, detailed: true });
+  assert.deepEqual(result.editor.cards.basket, { x: 520, y: 50 });
+  assert.deepEqual(result.editor.viewport, viewport);
+  assert.equal(result.kinds.order.properties[0].extra, true);
+  assert.deepEqual(result.kinds.order.properties[0].tags, { datastore: "-", json: "", custom: "" });
+  assert.equal(result.kinds.order.properties[1].description, "line one\nline two");
+  assert.equal(result.kinds.order.properties[1].isEmbedded, true);
+  assert.equal(result.kinds.order.properties[1].type, "[]*model.Base");
+  await open(changed);
+  assert.deepEqual(await download(), changed);
+  await list.first().dblclick();
+  await shot("edit");
+  await physical.fill("Discard");
+  await action("Delete");
+  const confirmation = page.getByRole("dialog", { name: "Delete Kind" });
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Cancel");
+  await shot("delete");
+  await confirmation.getByText("Cancel").click();
+  assert.equal(await physical.inputValue(), "Discard");
+  await action("Delete");
+  await page.keyboard.press("Escape");
+  assert.equal(await physical.inputValue(), "Discard");
+  await action("Cancel");
+  assert.equal(await dirty.count(), 0);
+  assert.deepEqual(await download(), changed);
+  await card.waitFor();
+  await drag(moved.x + 35, moved.y + 20, 20, 25);
+  await card.locator(".title strong").dblclick();
+  await action("Delete");
+  await confirmation.getByText("Delete", { exact: true }).click();
+  await dirty.waitFor();
+  delete result.kinds.order;
+  delete result.editor.cards.order;
+  const removed = await download();
+
+  assert.deepEqual(parse(removed.toString()), result);
+  await open(removed);
+  assert.deepEqual(await download(), removed);
+
   await open(fixture);
   await card.waitFor();
 

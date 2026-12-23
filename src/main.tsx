@@ -6,6 +6,7 @@ import { definitions } from "./layout";
 import "@xyflow/react/dist/style.css";
 import { openSchema, saveSchema, updateSchema } from "./model";
 import "./style.css";
+import { KindEditor } from "./KindEditor";
 
 async function prepare(file: File) {
   const bytes = await file.arrayBuffer();
@@ -31,6 +32,7 @@ function FilePanel() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [revision, setRevision] = useState(0);
   const snapshot = useRef<() => typeof doc>(null);
+  const [editing, edit] = useState<{ id?: string }>();
   const cards = useMemo(() => definitions(doc), [doc]);
 
   function toggle(detailed: boolean, id?: string) {
@@ -126,6 +128,7 @@ function FilePanel() {
             }
           }} />
         <button disabled={busy} onClick={download}>Save</button>
+        <button disabled={busy} onClick={() => edit({})}>Add Kind</button>
         <ViewControls empty={!cards.length} />
         <div className="modes">
           All kinds
@@ -138,7 +141,18 @@ function FilePanel() {
       </section>
       {warnings.length > 0 && <pre role="status">{warnings.join("\n")}</pre>}
       {error && <pre role="alert">{error}</pre>}
-      <Canvas ref={snapshot} onMove={() => setDirty(true)} doc={doc} cards={cards} toggle={toggle} busy={busy} />
+      {editing && <KindEditor doc={doc} id={editing.id} close={() => edit(undefined)}
+        commit={next => {
+          if (doc !== next) {
+            setWarnings(saveSchema(next).warnings);
+            setDoc(next);
+            setDirty(true);
+            setError("");
+          }
+
+          edit(undefined);
+        }} />}
+      <Canvas onEdit={id => edit({ id })} ref={snapshot} onMove={() => setDirty(true)} doc={doc} cards={cards} toggle={toggle} busy={busy} />
     </ReactFlowProvider>
   );
 }

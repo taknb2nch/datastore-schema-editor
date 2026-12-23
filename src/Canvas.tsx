@@ -69,20 +69,25 @@ type Props = {
   cards: Definition[];
   toggle: Toggle;
   busy: boolean;
+  onEdit: (id: string) => void;
   onMove: () => void;
   ref: Ref<() => Document>;
 };
 
-export function Canvas({ doc, cards, toggle, busy, onMove, ref }: Props) {
+export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props) {
   const [nodes, setNodes, apply] = useNodesState<Card>([]);
   const flow = useRef<ReactFlowInstance<Card> | null>(null);
   const pane = useRef<HTMLElement>(null);
+  const beforeFocus = useRef<{ x: number; y: number; zoom: number } | null>(null);
+  const initialized = useRef(false);
   const positions = useRef(new Map<string, XYPosition>());
   const { viewport, positions: saved } = editorState(doc);
 
   useLayoutEffect(() => {
     const fixed = positions.current.size ? positions.current : saved;
+    const added = initialized.current && positions.current.size < cards.length ? cards.at(-1)?.id : undefined;
     const boxes = layout(cards, fixed, pane.current!.clientWidth);
+    initialized.current = true;
     positions.current = new Map(boxes.map(box => [box.card.id, box.position]));
 
     setNodes(previous => {
@@ -94,7 +99,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, ref }: Props) {
 
         return {
           id, type: "kind", data: card,
-          selected: selected.has(id),
+          selected: added === undefined ? selected.has(id) : card.id === added,
           position, width, height,
         };
       });
@@ -151,13 +156,29 @@ export function Canvas({ doc, cards, toggle, busy, onMove, ref }: Props) {
         <nav>
           {nodes.map(node => (
             <button key={node.id} aria-pressed={!!node.selected} title={[node.data.physical, node.data.id].join(" · ")}
-              onClick={() => focus(node)}>{node.data.physical || node.data.id || "Unnamed"}</button>
+              onClick={event => {
+                if (event.detail > 1) return;
+
+                beforeFocus.current = flow.current?.getViewport() ?? viewport;
+                focus(node);
+              }}
+              onDoubleClick={() => {
+                if (busy) return;
+
+                if (beforeFocus.current) void flow.current?.setViewport(beforeFocus.current);
+
+                onEdit(node.data.id);
+              }}>{node.data.physical || node.data.id || "Unnamed"}</button>
           ))}
         </nav>
       </aside>
       <main ref={pane}>
         <ControlsContext.Provider value={{ busy, toggle }}>
           <ReactFlow forceColorMode="light" nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
+            zoomOnDoubleClick={false}
+            onNodeDoubleClick={(event, node) => {
+              if (!busy && !(event.target as Element).closest("button")) onEdit(node.data.id);
+            }}
             onInit={instance => { flow.current = instance; }}
             autoPanOnNodeDrag={false} autoPanOnSelection={false} nodesDraggable={!busy} disableKeyboardA11y={busy} selectionKeyCode="Shift"
             defaultViewport={viewport} minZoom={Math.min(Number.EPSILON, viewport.zoom)} maxZoom={Math.max(2, viewport.zoom)}
@@ -165,7 +186,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, ref }: Props) {
             <Background gap={22} size={1} color="#d1d6dc" />
           </ReactFlow>
         </ControlsContext.Provider>
-        {!cards.length && <p>Open a YAML file to view its kinds.</p>}
+        {!cards.length && <p>Open a YAML file or add a kind.</p>}
       </main>
     </div>
   );

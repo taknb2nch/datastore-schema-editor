@@ -24,7 +24,7 @@ function identifier(key: unknown) {
   return typeof key.value === "string" ? key.value : key.source;
 }
 
-function entries(node: unknown, path: string) {
+export function entries(node: unknown, path: string) {
   const entries = new Map<string, YAMLMap>();
 
   if (node === undefined) return entries;
@@ -241,7 +241,7 @@ function parseTag(text: string) {
   return tags.size ? tags : undefined;
 }
 
-function normalizeTags(doc: Schema, property: YAMLMap) {
+export function normalizeTags(doc: Schema, property: YAMLMap) {
   const tag = property.get("tag", true);
   const tags = property.get("tags", true);
 
