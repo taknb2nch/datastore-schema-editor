@@ -53,10 +53,28 @@ try {
     return readFile(await (await event).path());
   }
 
+  const tools = page.locator("section button");
+  const names = ["New", "Open", "Save", "Add Kind", "Zoom out", "Zoom in", "Fit View", "Compact", "Detailed"];
+
+  for (const name of names) {
+    const control = page.getByRole("button", { name, exact: true });
+    assert.equal(await control.getAttribute("title"), name);
+    assert.equal(await control.locator("svg").count(), 1);
+  }
+
+  assert.equal(await tools.count(), 10);
+  assert.equal(await page.locator("aside a").getAttribute("href"), "https://github.com/taknb2nch/datastore-schema-editor");
+  assert.ok(await page.locator("aside footer span").innerText());
+  await create.focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Open");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open" }).press("Enter");
+  await (await chooser).setFiles([]);
   const initial = await download();
 
   assert.deepEqual(parse(initial.toString()), {
-    imports: [], kinds: {},
+    imports: [], kinds: {}, editor: { sidebarCollapsed: false, viewport: { x: 0, y: 0, zoom: 1 } },
     settings: {
       model: { fileName: "model.gen.go" },
       store: { fileName: "store.gen.go", interfaceFileName: "store_interface.gen.go", type: "concrete" },
@@ -79,7 +97,7 @@ try {
   const example = { x: 20, y: 20 };
 
   assert.deepEqual(parse(saved.toString()), {
-    ...parse(fixture.toString()), editor: { cards: { example }, viewport },
+    ...parse(fixture.toString()), editor: { sidebarCollapsed: false, cards: { example }, viewport },
   });
   await open(saved);
   assert.deepEqual(await download(), saved);
@@ -101,7 +119,7 @@ try {
   const edited = await download();
 
   assert.deepEqual(parse(edited.toString()), {
-    ...parse(fixture.toString()), editor: { cards: { example: { ...example, detailed: true } }, viewport },
+    ...parse(fixture.toString()), editor: { sidebarCollapsed: false, cards: { example: { ...example, detailed: true } }, viewport },
   });
 
   await detail.click();
@@ -125,8 +143,39 @@ try {
   assert.ok(Math.abs(restored.x - pane.x - 1) < 0.5);
   assert.ok(Math.abs(restored.y - pane.y + 3) < 0.5);
   assert.equal(restored.width, 264 * 1.5);
-  assert.deepEqual(parse((await download()).toString()), parse(positioned.toString()));
+  const expected = parse(positioned.toString());
+  expected.editor.sidebarCollapsed = false;
+  assert.deepEqual(parse((await download()).toString()), expected);
 
+  const sidebar = page.locator("aside footer button");
+  const main = page.locator("main");
+  assert.equal(await sidebar.getAttribute("aria-expanded"), "true");
+  await card.locator(".title strong").click();
+  await sidebar.focus();
+  await page.keyboard.press("Space");
+  assert.equal(await sidebar.getAttribute("aria-label"), "Expand sidebar");
+  assert.equal(await page.locator("nav").isVisible(), false);
+  assert.ok((await main.boundingBox()).width > pane.width);
+  assert.equal(await page.locator(".selected").count(), 1);
+  assert.equal(await page.locator("header strong").count(), 0);
+  const collapsed = await download();
+  assert.deepEqual(parse(collapsed.toString()).editor, { ...expected.editor, sidebarCollapsed: true });
+  await sidebar.click();
+  assert.equal(await page.locator("nav button").getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await card.boundingBox(), restored);
+  await open(collapsed);
+  assert.equal(await sidebar.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(await download(), collapsed);
+  await open(Buffer.from("kinds: {}\neditor: {sidebarCollapsed: wrong}"));
+  await page.getByRole("alert").filter({ hasText: "sidebarCollapsed" }).waitFor();
+  assert.equal(await sidebar.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(await download(), collapsed);
+  await sidebar.click();
+  assert.equal(await page.locator("header strong").count(), 0);
+  assert.deepEqual(parse((await download()).toString()), expected);
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  assert.notEqual(await page.locator("output").innerText(), "150%");
+  await open(positioned);
   await page.locator("nav button").click();
   const centered = await card.boundingBox();
 
@@ -139,7 +188,6 @@ try {
   assert.equal(expanded.width, 440 * 1.5);
 
   const individual = await download();
-  const expected = parse(positioned.toString());
   expected.editor.viewport.x = centered.x - pane.x;
   expected.editor.viewport.y = centered.y - pane.y - expected.editor.cards.example.y * expected.editor.viewport.zoom;
   expected.editor.cards.example.detailed = true;
@@ -202,16 +250,19 @@ try {
     const cards = Object.fromEntries(Object.keys(kinds).map((id, index) =>
       [id, { detailed, x: 20 + index % 2 * 460, y: 20 + Math.floor(index / 2) * 624 }]));
 
-    assert.deepEqual(parse(output.toString()), { kinds, editor: { cards, viewport } });
+    assert.deepEqual(parse(output.toString()), { kinds, editor: { cards, viewport, sidebarCollapsed: false } });
     await open(output);
     assert.equal(await page.locator(".property").count(), detailed ? 32 * 24 : 0);
     assert.deepEqual(await download(), output);
   }
 
+  assert.equal(await page.locator(".modes [aria-pressed=true]").innerText(), "Detailed");
   await checkModes(true);
+  const footer = await sidebar.boundingBox();
   await list.last().click();
   await page.locator(".selected").filter({ hasText: "Record31" }).waitFor();
   assert.equal(await list.last().getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await sidebar.boundingBox(), footer);
   await page.waitForFunction(() => {
     const box = document.querySelector(".selected").getBoundingClientRect();
 
@@ -220,6 +271,7 @@ try {
 
   await page.getByRole("button", { name: "Compact", exact: true }).click();
   assert.equal(await page.locator(".property").count(), 0);
+  assert.equal(await page.locator(".modes [aria-pressed=true]").innerText(), "Compact");
   await checkModes(false);
   const dirty = page.locator("header strong");
   const fit = page.getByRole("button", { name: "Fit View" });
@@ -293,6 +345,7 @@ try {
   assert.deepEqual(parse(grouped.toString()), {
     kinds: pair.kinds,
     editor: {
+      sidebarCollapsed: false,
       cards: { ...pair.editor.cards, a: { x: xMoved, y: yMoved }, b: { x: xMoved + 460, y: yMoved } },
       viewport: { ...viewport, future: 42 },
     },

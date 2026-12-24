@@ -67,6 +67,10 @@ export function editorState(doc: Schema) {
     throw new Error("editor または viewport が不正です。");
   }
 
+  const sidebarCollapsed = editor?.has("sidebarCollapsed") ? editor.get("sidebarCollapsed") : false;
+
+  if (typeof sidebarCollapsed !== "boolean") throw Error("editor.sidebarCollapsed must be true or false.");
+
   const viewport = { x: 0, y: 0, zoom: 1 };
 
   for (const key of ["x", "y", "zoom"] as const) {
@@ -95,7 +99,7 @@ export function editorState(doc: Schema) {
     }
   }
 
-  return { positions, details, viewport };
+  return { positions, details, viewport, sidebarCollapsed };
 }
 
 export function openSchema(source = initial): Schema {
@@ -117,7 +121,7 @@ export function openSchema(source = initial): Schema {
 }
 
 type Update =
-  | { type: "viewport"; value: Viewport }
+  | { type: "viewport"; value: Viewport; sidebarCollapsed?: boolean }
   | { type: "cards"; values: ReadonlyMap<string, { position?: Point; detailed?: boolean }> }
   | { type: "rename"; id: string; name: string }
   | { type: "delete"; id: string }
@@ -173,6 +177,8 @@ export function updateSchema(source: Schema, change: Update) {
 
   if (change.type === "viewport") {
     setNumbers(["editor", "viewport"], change.value);
+
+    if (change.sidebarCollapsed !== undefined) put(["editor"], "sidebarCollapsed", change.sidebarCollapsed);
   } else if (change.type === "cards") {
     for (const [id, card] of change.values) {
       if (!definitions.has(id)) throw new Error("未登録の識別名 " + id);
@@ -335,13 +341,12 @@ export function saveSchema(source: Schema) {
   return { output, warnings };
 }
 
-export function canvasSnapshot(doc: Schema, positions: ReadonlyMap<string, Point>, viewport: Viewport) {
-  if (!positions.size && !doc.has("editor") && !viewport.x && !viewport.y && viewport.zoom === 1) {
-    return doc;
-  }
-
+export function canvasSnapshot(
+  doc: Schema, positions: ReadonlyMap<string, Point>, viewport: Viewport,
+  sidebarCollapsed = editorState(doc).sidebarCollapsed,
+) {
   const values = new Map(Array.from(positions, ([id, position]) => [id, { position }]));
   const placed = updateSchema(doc, { type: "cards", values });
 
-  return updateSchema(placed, { type: "viewport", value: viewport });
+  return updateSchema(placed, { type: "viewport", value: viewport, sidebarCollapsed });
 }
