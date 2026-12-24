@@ -161,3 +161,25 @@ test("empty canvas keeps orphan settings and records fractional viewport changes
   assert.equal(restored.getIn(["editor", "cards", "orphan", "future"]), true);
   assert.equal(saveSchema(canvasSnapshot(restored, new Map(), initial)).output, saved.output);
 });
+
+test("既存 YAML の store.interfaceFileName を補完・上書きしない", () => {
+  const cases = [
+    {}, { settings: {} }, { settings: { model: {} } },
+    { settings: { store: { type: "concrete" } } },
+    ...["custom.go", "", null].map(interfaceFileName => ({ settings: { store: { interfaceFileName } } })),
+  ];
+
+  for (const fields of cases) {
+    const doc = openSchema(JSON.stringify({ kinds: {}, ...fields }));
+    const edited = updateSchema(doc, { type: "add", id: "item", pName: "Item" });
+
+    for (const current of [doc, edited]) {
+      const saved = saveSchema(current);
+      const restored = openSchema(saved.output);
+      const { kinds: definitions, ...other } = restored.toJS();
+
+      assert.deepEqual(other, fields);
+      assert.deepEqual(saveSchema(restored), saved);
+    }
+  }
+});
