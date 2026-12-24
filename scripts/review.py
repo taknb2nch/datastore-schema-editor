@@ -81,7 +81,7 @@ def review_input():
 def git_phase():
     branch = git("branch", "--show-current").strip()
 
-    if not re.fullmatch(r"phase/[0-9]+-.+", branch):
+    if not re.fullmatch(r"phase/[0-9]+(?:\.[0-9]+)?-.+", branch):
         raise SystemExit("phase/<番号>-<概要> ブランチで実行してください。")
 
     return branch.split("/")[1].split("-")[0]

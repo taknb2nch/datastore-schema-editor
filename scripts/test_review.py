@@ -10,11 +10,11 @@ import review
 
 class ReviewTest(unittest.TestCase):
     def test_scope(self):
-        plan = "### Phase 0 — start\n### Phase 10 — skip\n### Phase 1 — end\n## next"
+        plan = "### Phase 0 — start\n### Phase 10 — skip\n### Phase 5.5 — sidebar\n### Phase 1 — end\n## next"
         data = ["", "head", "base", "diff", "spec\n## 3. YAML", plan,
                 "## Claude Code によるレビュー\nrules\n## extra"]
 
-        for number, title in [(0, "start"), (1, "end")]:
+        for number, title in [(0, "start"), (1, "end"), ("5.5", "sidebar")]:
             with patch("review.git", side_effect=data + [f"phase/{number}-test"]):
                 payload = review.review_input().decode()
 
@@ -48,7 +48,7 @@ class ReviewTest(unittest.TestCase):
             review.review_input()
 
     def test_invalid_branch(self):
-        for branch in ["main", "phase/", "phase/0"]:
+        for branch in ["main", "phase/", "phase/0", "phase/5x5-test"]:
             with patch("review.git", return_value=branch), self.assertRaises(SystemExit):
                 review.git_phase()
 
