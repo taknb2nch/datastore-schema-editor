@@ -96,6 +96,7 @@ settings:
     fileName: model.gen.go
   store:
     fileName: store.gen.go
+    interfaceFileName: store_interface.gen.go
     type: concrete
   query:
     fileName: query.gen.go
