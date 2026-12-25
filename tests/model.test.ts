@@ -151,15 +151,15 @@ test("empty canvas keeps orphan settings and records fractional viewport changes
   const initial = { x: 0, y: 0, zoom: 1 };
   const viewport = { x: -11.25, y: 2.75, zoom: 0.375 };
 
-  assert.equal(canvasSnapshot(empty, new Map(), initial), empty);
-  assert.deepEqual(editorState(canvasSnapshot(empty, new Map(), viewport)).viewport, viewport);
+  assert.equal(canvasSnapshot(empty, new Map(), initial, false).getIn(["editor", "sidebarCollapsed"]), false);
+  assert.deepEqual(editorState(canvasSnapshot(empty, new Map(), viewport, false)).viewport, viewport);
 
   const doc = openSchema("kinds: {}\neditor: {cards: {orphan: {x: 2, y: 3, future: true}}}");
-  const saved = saveSchema(canvasSnapshot(doc, new Map(), initial));
+  const saved = saveSchema(canvasSnapshot(doc, new Map(), initial, false));
   const restored = openSchema(saved.output);
 
   assert.equal(restored.getIn(["editor", "cards", "orphan", "future"]), true);
-  assert.equal(saveSchema(canvasSnapshot(restored, new Map(), initial)).output, saved.output);
+  assert.equal(saveSchema(canvasSnapshot(restored, new Map(), initial, false)).output, saved.output);
 });
 
 test("既存 YAML の store.interfaceFileName を補完・上書きしない", () => {
@@ -182,4 +182,34 @@ test("既存 YAML の store.interfaceFileName を補完・上書きしない", (
       assert.deepEqual(saveSchema(restored), saved);
     }
   }
+});
+
+test("sidebar state defaults to expanded and survives edits and repeated saves", () => {
+  const doc = openSchema(fixture);
+  const state = editorState(doc);
+
+  assert.equal(state.sidebarCollapsed, false);
+
+  for (const value of ["'false'", "null", "~", "0", "yes", "{}"]) {
+    assert.throws(() => openSchema("kinds: {}\neditor: {sidebarCollapsed: " + value + "}"), /sidebarCollapsed/);
+  }
+
+  const annotated = openSchema("kinds: {}\neditor:\n  sidebarCollapsed: true # panel\n  future: []");
+  const savedPanel = saveSchema(canvasSnapshot(annotated, new Map(), state.viewport, true));
+
+  assert.match(savedPanel.output, /# panel/);
+  assert.deepEqual(saveSchema(openSchema(savedPanel.output)), savedPanel);
+
+  for (const collapsed of [true, false]) {
+    const snapshot = canvasSnapshot(doc, state.positions, state.viewport, collapsed);
+    const saved = saveSchema(snapshot);
+    const restored = openSchema(saved.output);
+    const edited = updateSchema(restored, { type: "add", id: "new", pName: "New" });
+
+    assert.equal(editorState(edited).sidebarCollapsed, collapsed);
+    assert.equal(edited.getIn(["editor", "future"]), 3n);
+    assert.deepEqual(saveSchema(canvasSnapshot(restored, state.positions, state.viewport, collapsed)), saved);
+  }
+
+  assert.equal(doc.hasIn(["editor", "sidebarCollapsed"]), false);
 });

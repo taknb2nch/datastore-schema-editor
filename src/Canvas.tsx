@@ -1,4 +1,5 @@
-import { createContext, useContext, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
+import { createContext, useContext, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { ToolButton } from "./ToolButton";
 import { Background, ReactFlow, useNodesState, useReactFlow, useViewport, type NodeChangeset, type XYPosition, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import type { Document } from "yaml";
 import { editorState, canvasSnapshot } from "./model";
@@ -55,11 +56,11 @@ export function ViewControls({ empty }: { empty: boolean }) {
 
   return (
     <div className="view">
-      <button aria-label="Zoom out" onClick={() => flow.zoomOut()}>−</button>
+      <ToolButton label="Zoom out" onClick={() => flow.zoomOut()} />
       <output aria-label="Zoom">{Number((zoom * 100).toPrecision(3))}%</output>
-      <button aria-label="Zoom in" onClick={() => flow.zoomIn()}>+</button>
-      <button onClick={() => flow.zoomTo(1)}>100%</button>
-      <button disabled={empty} onClick={() => flow.fitView({ padding: "5%" })}>Fit View</button>
+      <ToolButton label="Zoom in" onClick={() => flow.zoomIn()} />
+      <ToolButton label="100%" title="Reset zoom to 100%" onClick={() => flow.zoomTo(1)} />
+      <ToolButton label="Fit View" disabled={empty} onClick={() => flow.fitView({ padding: "5%" })} />
     </div>
   );
 }
@@ -81,7 +82,8 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
   const beforeFocus = useRef<{ x: number; y: number; zoom: number } | null>(null);
   const initialized = useRef(false);
   const positions = useRef(new Map<string, XYPosition>());
-  const { viewport, positions: saved } = editorState(doc);
+  const { viewport, positions: saved, sidebarCollapsed } = editorState(doc);
+  const [collapsed, setCollapsed] = useState(sidebarCollapsed);
 
   useLayoutEffect(() => {
     const fixed = positions.current.size ? positions.current : saved;
@@ -133,7 +135,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
   }
 
   useImperativeHandle(ref, () => () =>
-    canvasSnapshot(doc, positions.current, flow.current?.getViewport() ?? viewport));
+    canvasSnapshot(doc, positions.current, flow.current?.getViewport() ?? viewport, collapsed));
 
   function focus(target: Card) {
     setNodes(current => current.map(node => ({ ...node, selected: node.id === target.id })));
@@ -150,10 +152,10 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
   }
 
   return (
-    <div className="workspace">
+    <div className={collapsed ? "workspace collapsed" : "workspace"}>
       <aside>
-        <h2>Kinds <span>{nodes.length}</span></h2>
-        <nav>
+        <h2 hidden={collapsed}>Kinds <span>{nodes.length}</span></h2>
+        <nav id="kinds" hidden={collapsed}>
           {nodes.map(node => (
             <button key={node.id} aria-pressed={!!node.selected} title={[node.data.physical, node.data.id].join(" · ")}
               onClick={event => {
@@ -171,6 +173,28 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
               }}>{node.data.physical || node.data.id || "Unnamed"}</button>
           ))}
         </nav>
+        <footer>
+          {!collapsed && (
+            <div>
+              <a href="https://github.com/taknb2nch/datastore-schema-editor" title="GitHub repository"
+                target="_blank" rel="noopener noreferrer" aria-label="GitHub repository">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38
+                    0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13
+                    -.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66
+                    .07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15
+                    -.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0
+                    c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15
+                    0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2
+                    0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+                </svg>
+              </a>
+              <span title={import.meta.env.APP_VERSION}>{import.meta.env.APP_VERSION}</span>
+            </div>
+          )}
+          <ToolButton label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-controls="kinds"
+            aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)} />
+        </footer>
       </aside>
       <main ref={pane}>
         <ControlsContext.Provider value={{ busy, toggle }}>

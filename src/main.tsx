@@ -6,6 +6,7 @@ import { definitions } from "./layout";
 import "@xyflow/react/dist/style.css";
 import { openSchema, saveSchema, updateSchema } from "./model";
 import "./style.css";
+import { ToolButton } from "./ToolButton";
 import { KindEditor } from "./KindEditor";
 
 async function prepare(file: File) {
@@ -116,8 +117,11 @@ function FilePanel() {
         {dirty && <strong>Unsaved</strong>}
       </header>
       <section data-reads={reads}>
-        <button disabled={busy} onClick={() => replace(openSchema())}>New</button>
-        <button disabled={busy} onClick={() => fileInput.current?.click()}>Open</button>
+        <div className="files">
+          <ToolButton label="New" disabled={busy} onClick={() => replace(openSchema())} />
+          <ToolButton label="Open" disabled={busy} onClick={() => fileInput.current?.click()} />
+          <ToolButton label="Save" disabled={busy} onClick={download} />
+        </div>
         <input hidden ref={fileInput} type="file" accept=".yaml,.yml" disabled={busy}
           onChange={({ currentTarget }) => {
             const file = currentTarget.files?.[0];
@@ -127,15 +131,15 @@ function FilePanel() {
               void open(file);
             }
           }} />
-        <button disabled={busy} onClick={download}>Save</button>
-        <button disabled={busy} onClick={() => edit({})}>Add Kind</button>
+
+        <div><ToolButton label="Add Kind" disabled={busy} onClick={() => edit({})} /></div>
         <ViewControls empty={!cards.length} />
         <div className="modes">
           All kinds
           {[false, true].map(mode => (
-            <button key={String(mode)} disabled={busy || !cards.length}
+            <ToolButton label={mode ? "Detailed" : "Compact"} key={String(mode)} disabled={busy || !cards.length}
               aria-pressed={!!cards.length && cards.every(card => card.detailed === mode)}
-              onClick={() => toggle(mode)}>{mode ? "Detailed" : "Compact"}</button>
+              onClick={() => toggle(mode)} />
           ))}
         </div>
       </section>

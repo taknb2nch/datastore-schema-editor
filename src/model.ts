@@ -53,7 +53,7 @@ function coordinate(value: unknown, path: string) {
   const n = typeof value === "bigint" ? Number(value) : value;
 
   if (typeof n !== "number" || !Number.isFinite(n) || (typeof value === "bigint" && !Number.isSafeInteger(n))) {
-    throw new Error(path + " の数値が不正です。");
+    throw new Error(path + " must be a finite, supported number.");
   }
 
   return n;
@@ -64,8 +64,12 @@ export function editorState(doc: Schema) {
   const view = doc.getIn(["editor", "viewport"]);
 
   if ((editor !== undefined && !isMap(editor)) || (view !== undefined && !isMap(view))) {
-    throw new Error("editor または viewport が不正です。");
+    throw new Error("editor and viewport must be mappings.");
   }
+
+  const sidebarCollapsed = editor?.has("sidebarCollapsed") ? editor.get("sidebarCollapsed") : false;
+
+  if (typeof sidebarCollapsed !== "boolean") throw new Error("editor.sidebarCollapsed must be true or false.");
 
   const viewport = { x: 0, y: 0, zoom: 1 };
 
@@ -73,7 +77,7 @@ export function editorState(doc: Schema) {
     if (view?.has(key)) viewport[key] = coordinate(view.get(key), "viewport." + key);
   }
 
-  if (viewport.zoom <= 0) throw new Error("zoom は正の数で指定してください。");
+  if (viewport.zoom <= 0) throw new Error("Zoom must be positive.");
 
   const positions = new Map<string, Point>();
   const details = new Map<string, boolean>();
@@ -89,13 +93,13 @@ export function editorState(doc: Schema) {
     if (card.has("detailed")) {
       const detailed = card.get("detailed");
 
-      if (typeof detailed !== "boolean") throw new Error(id + ".detailed は真偽値で指定してください。");
+      if (typeof detailed !== "boolean") throw new Error(id + ".detailed must be true or false.");
 
       details.set(id, detailed);
     }
   }
 
-  return { positions, details, viewport };
+  return { positions, details, viewport, sidebarCollapsed };
 }
 
 export function openSchema(source = initial): Schema {
@@ -117,7 +121,7 @@ export function openSchema(source = initial): Schema {
 }
 
 type Update =
-  | { type: "viewport"; value: Viewport }
+  | { type: "viewport"; value: Viewport; sidebarCollapsed?: boolean }
   | { type: "cards"; values: ReadonlyMap<string, { position?: Point; detailed?: boolean }> }
   | { type: "rename"; id: string; name: string }
   | { type: "delete"; id: string }
@@ -173,6 +177,8 @@ export function updateSchema(source: Schema, change: Update) {
 
   if (change.type === "viewport") {
     setNumbers(["editor", "viewport"], change.value);
+
+    if (change.sidebarCollapsed !== undefined) put(["editor"], "sidebarCollapsed", change.sidebarCollapsed);
   } else if (change.type === "cards") {
     for (const [id, card] of change.values) {
       if (!definitions.has(id)) throw new Error("未登録の識別名 " + id);
@@ -335,13 +341,12 @@ export function saveSchema(source: Schema) {
   return { output, warnings };
 }
 
-export function canvasSnapshot(doc: Schema, positions: ReadonlyMap<string, Point>, viewport: Viewport) {
-  if (!positions.size && !doc.has("editor") && !viewport.x && !viewport.y && viewport.zoom === 1) {
-    return doc;
-  }
-
+export function canvasSnapshot(
+  doc: Schema, positions: ReadonlyMap<string, Point>, viewport: Viewport,
+  sidebarCollapsed: boolean,
+) {
   const values = new Map(Array.from(positions, ([id, position]) => [id, { position }]));
   const placed = updateSchema(doc, { type: "cards", values });
 
-  return updateSchema(placed, { type: "viewport", value: viewport });
+  return updateSchema(placed, { type: "viewport", value: viewport, sidebarCollapsed });
 }
