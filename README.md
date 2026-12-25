@@ -15,7 +15,7 @@ chmod +x schema-editor-linux-amd64
 
 macOS はファイル名の linux を darwin に置き換えます。Windows は PowerShell で `.\schema-editor-windows-amd64.exe` を実行します。Chrome で [ローカル画面](http://127.0.0.1:8080) を開き、終了時は端末で Ctrl+C を押します。
 
-8080 が使用中なら `HTTP_ADDR=127.0.0.1:9090 ./schema-editor-linux-amd64` のように指定します。認証機能はありません。端末内だけで使うため、ループバックを指定してください。
+8080 が使用中なら `HTTP_ADDR=127.0.0.1:9090 ./schema-editor-linux-amd64` のように指定します。Windows では PowerShell で `$env:HTTP_ADDR="127.0.0.1:9090"` を設定してから起動します。認証機能はありません。端末内だけで使うため、ループバックを指定してください。
 
 ## Docker で起動する
 
@@ -71,9 +71,9 @@ make test-e2e
 
 ## バージョンと配布準備
 
-`make version` は HEAD の vX.Y.Z タグを表示し、該当タグがなければ dev です。Makefile の VERSION をフロントエンドに渡して一覧下部に表示します。タグなしで配布候補を試すには `make binaries VERSION=v0.1.0` を実行します。5 種類のファイルが bin/release にできます。`make build` と `make docker` でも同じ指定が使えます。
+`make version` は HEAD の vX.Y.Z タグを表示し、該当タグがない場合や作業ツリーに変更がある場合は dev です。Makefile の VERSION をフロントエンドに渡して一覧下部に表示します。タグなしで配布候補を試すには `make binaries VERSION=v0.1.0` を実行します。以前の成果物を残したくない場合は先に `make clean` を実行してください。5 種類のバイナリとライセンス文が bin/release にできます。`make build` と `make docker` でも同じ指定が使えます。
 
-[GitHub Actions](.github/workflows/release.yaml) は手動実行または vX.Y.Z タグの push でテストし、バイナリを Actions の成果物に保存します。ブランチ指定時は dev です。Docker はビルドと動作検証まで行います。タグ作成、GitHub Release とイメージの公開はユーザーの最終確認後に手動で行います。
+[GitHub Actions](.github/workflows/release.yaml) は手動実行または vX.Y.Z タグの push でテストし、バイナリとライセンス文、SHA256SUMS を Actions の成果物に保存します。ブランチ指定時は dev です。Docker はビルドと動作検証まで行います。タグ作成、GitHub Release とイメージの公開はユーザーの最終確認後に手動で行います。
 
 ## ライセンス
 

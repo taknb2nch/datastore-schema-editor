@@ -36,7 +36,7 @@ button[aria-pressed=true] { color: var(--blue); background: #e3eefc; border-colo
 pre { padding: 6px 14px; white-space: pre-wrap; overflow-wrap: anywhere; color: #99222a; max-height: 16vh; overflow: auto; }
 
 .workspace { display: grid; grid-template-columns: clamp(150px, 16vw, 250px) 1fr; flex: 1; min-height: 0; }
-aside { border-right: 1px solid var(--border); min-width: 0; }
+aside { background: white; border-right: 1px solid var(--border); min-width: 0; }
 aside [hidden] { display: none; }
 .workspace.collapsed { grid-template-columns: 46px 1fr; }
 aside footer {
@@ -52,7 +52,7 @@ aside footer {
 }
 aside footer div { display: flex; align-items: center; gap: 7px; min-width: 0; }
 aside a { display: flex; color: black; }
-aside a:hover { outline: 1px solid var(--blue); outline-offset: 1px; }
+aside a:hover, aside a:focus-visible { outline: 1px solid var(--blue); outline-offset: 1px; }
 aside footer button { margin-left: auto; flex: none; }
 .collapsed footer { padding-inline: 0; }
 .collapsed footer button { margin-inline: auto; }

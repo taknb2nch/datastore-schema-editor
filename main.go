@@ -51,6 +51,17 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Printf("http://%s\n", listener.Addr())
+	bound := listener.Addr().(*net.TCPAddr)
+
+	if !bound.IP.IsLoopback() {
+		log.Printf("Listening on %s without authentication", bound)
+	}
+
+	if bound.IP.IsUnspecified() {
+		fmt.Printf("http://localhost:%d\n", bound.Port)
+	} else {
+		fmt.Printf("http://%s\n", bound)
+	}
+
 	log.Fatal(http.Serve(listener, handler()))
 }

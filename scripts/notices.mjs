@@ -1,4 +1,5 @@
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 const read = path => readFileSync(path, "utf8");
 const { packages } = JSON.parse(read("package-lock.json"));
@@ -10,6 +11,10 @@ for (const [directory, pkg] of Object.entries(packages)) {
   const name = directory.replace(/^node_modules\//, "");
   // The compiler runtime is published from facebook/react without a separate LICENSE.
   const source = name === "react-compiler-runtime" ? "node_modules/react" : directory;
+
+  if ((pkg.optional || pkg.devOptional) && !existsSync(source)) continue;
+  if (!pkg.license) throw new Error("Missing license metadata for " + name);
+
   const files = readdirSync(source).filter(file => /^(license|copying|notice)(\..*)?$/i.test(file));
 
   if (!files.length) throw new Error("Missing license for " + name);
@@ -17,4 +22,8 @@ for (const [directory, pkg] of Object.entries(packages)) {
   notices.push(name + " " + pkg.version + " (" + pkg.license + ")", ...files.map(file => read(source + "/" + file)));
 }
 
+const go = process.env.GO_NOTICES || execFileSync("go", ["env", "GOROOT"], { encoding: "utf8" }).trim();
+notices.push("Go (BSD-3-Clause)", read(go + "/LICENSE"), read(go + "/PATENTS"));
+
+copyFileSync("LICENSE", "dist/LICENSE.txt");
 writeFileSync("dist/THIRD_PARTY_NOTICES.txt", notices.join("\n\n") + "\n");

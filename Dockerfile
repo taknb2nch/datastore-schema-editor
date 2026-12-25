@@ -1,23 +1,24 @@
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS compiler
+
 FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS frontend
 WORKDIR /src
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
-COPY index.html tsconfig.json vite.config.ts ./
+COPY LICENSE index.html tsconfig.json vite.config.ts ./
 COPY scripts/notices.mjs scripts/
 COPY src/ src/
 COPY public/ public/
+COPY --from=compiler /usr/local/go/LICENSE /usr/local/go/PATENTS /go-notices/
 ARG VERSION=dev
-RUN npm run build
+RUN GO_NOTICES=/go-notices npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS backend
+FROM compiler AS backend
 WORKDIR /src
-COPY LICENSE go.mod main.go ./
+COPY go.mod main.go ./
 COPY --from=frontend /src/dist dist/
 ARG TARGETOS
 ARG TARGETARCH
-RUN cp LICENSE dist/LICENSE.txt && \
-    cat "$(go env GOROOT)/LICENSE" "$(go env GOROOT)/PATENTS" >> dist/THIRD_PARTY_NOTICES.txt && \
-    CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -o /schema-editor .
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -o /schema-editor .
 
 FROM scratch
 COPY --from=backend /schema-editor /schema-editor

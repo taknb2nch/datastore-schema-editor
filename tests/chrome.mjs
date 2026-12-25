@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 import { parse } from "yaml";
 
 const browser = await chromium.launch({ channel: "chromium" });
-const external = process.env.EDITOR_URL;
+const external = process.env.EDITOR_URL?.replace(/\/+$/, "");
 const server = external ? null : spawn("./bin/schema-editor", {
   env: { HTTP_ADDR: "127.0.0.1:0" },
   stdio: ["ignore", "pipe", "inherit"],
@@ -18,7 +19,11 @@ try {
   const url = external || await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.once("exit", code => reject(new Error("サーバー終了 " + code)));
-    server.stdout.once("data", chunk => resolve(chunk.toString().trim()));
+    const lines = createInterface({ input: server.stdout });
+
+    lines.on("line", line => {
+      if (/^http:\/\/\S+$/.test(line)) resolve(line);
+    });
   });
 
   await page.goto(url);
@@ -26,9 +31,17 @@ try {
   for (const path of ["/LICENSE.txt", "/THIRD_PARTY_NOTICES.txt", "/licenses/react-flow.txt"]) {
     const response = await page.request.get(url + path);
     assert.equal(response.status(), 200);
-    assert.match(await response.text(), /Copyright/i);
+    const content = await response.text();
+    assert.match(content, /Copyright/i);
+
+    if (path.includes("NOTICES")) {
+      for (const name of ["Go (BSD-3-Clause)", "@xyflow/react ", "react ", "yaml "]) {
+        assert.ok(content.includes("\n" + name), name);
+      }
+    }
   }
 
+  assert.equal((await page.request.get(url + "/docs/sample/kinds.yaml")).status(), 404);
   await page.locator("section").waitFor();
 
   assert.deepEqual(await page.locator("section button:disabled").evaluateAll(items =>
@@ -41,6 +54,12 @@ try {
 
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
+
+    const link = page.locator("aside a");
+    await link.focus();
+    assert.equal(await link.evaluate(el => getComputedStyle(el).outlineStyle), "solid");
+    assert.equal(await link.evaluate(el => getComputedStyle(el).color), "rgb(0, 0, 0)");
+    assert.equal(await page.locator("aside").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(255, 255, 255)");
 
     const foregrounds = await page.locator(".files button, aside footer").evaluateAll(
       elements => elements.map(element => getComputedStyle(element).color),
@@ -398,7 +417,7 @@ try {
   const large = await download();
   const many = parse(large.toString());
   assert.equal(many.kinds.id31.properties[23].lName, "Updated");
-  assert.ok(many.editor.cards.id31.x > 510);
+  assert.ok(many.editor.cards.id31.x > parse(fitted.toString()).editor.cards.id31.x);
   await open(large);
   assert.deepEqual(await download(), large);
 
