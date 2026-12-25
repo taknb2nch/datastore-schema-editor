@@ -93,7 +93,13 @@ make test-e2e
 
 `make version` は HEAD の vX.Y.Z タグを表示し、該当タグがない場合や作業ツリーに変更がある場合は dev です。Makefile の VERSION をフロントエンドに渡して一覧下部に表示します。タグなしで配布候補を試すには `make binaries VERSION=v0.1.0` を実行します。以前の成果物を残したくない場合は先に `make clean` を実行してください。5 種類のバイナリとライセンス文が bin/release にできます。`make build` と `make docker` でも同じ指定が使えます。
 
-[GitHub Actions](.github/workflows/release.yaml) は手動実行または vX.Y.Z タグの push でテストし、バイナリとライセンス文、SHA256SUMS を Actions の成果物に保存します。ブランチ指定時は dev です。Docker はビルドと動作検証まで行います。タグ作成、GitHub Release とイメージの公開はユーザーの最終確認後に手動で行います。
+[GitHub Actions](.github/workflows/release.yaml) は手動実行または vX.Y.Z タグの push でテストし、バイナリとライセンス文、SHA256SUMS を Actions の成果物に保存します。ブランチ指定時は dev です。手動実行ではイメージを公開しません。
+
+### GHCR への公開
+
+1. 最終確認後に管理者が main の承認済みコミットへ未使用の安定版タグ（例 `v0.1.0`）を付けて push します。タグ作成権限は信頼できる管理者に限定してください。
+2. テスト成功後、Actions が GITHUB_TOKEN を使い Linux amd64 / arm64 を `ghcr.io/taknb2nch/datastore-schema-editor` に公開します。タグ名がバージョンになり、最高の安定版だけが latest を更新します。GitHub Release の作成は不要です。
+3. 初回は GitHub Packages でリポジトリの関連付けと公開範囲を確認し、一般配布時に Public に設定します。バージョンタグと latest の両方を `docker buildx imagetools inspect` で確認します。
 
 ## ライセンス
 
