@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 )
 
 //go:embed dist
@@ -38,13 +39,18 @@ func handler() http.Handler {
 }
 
 func main() {
-	const addr = "127.0.0.1:8080"
+	addr := os.Getenv("HTTP_ADDR")
+
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
+
 	listener, err := net.Listen("tcp", addr)
 
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	fmt.Printf("http://%s\n", addr)
+	fmt.Printf("http://%s\n", listener.Addr())
 	log.Fatal(http.Serve(listener, handler()))
 }

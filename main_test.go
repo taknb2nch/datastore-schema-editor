@@ -13,6 +13,9 @@ func TestStaticOnly(t *testing.T) {
 		status       int
 	}{
 		{"GET", "/", 200},
+		{"GET", "/LICENSE.txt", 200},
+		{"GET", "/THIRD_PARTY_NOTICES.txt", 200},
+		{"GET", "/licenses/react-flow.txt", 200},
 		{"GET", "/assets/", 404},
 		{"GET", "/docs/sample/kinds.yaml", 404},
 		{"POST", "/", 405},

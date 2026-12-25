@@ -5,23 +5,39 @@ import { chromium } from "playwright-core";
 import { parse } from "yaml";
 
 const browser = await chromium.launch({ channel: "chromium" });
-const server = spawn("./bin/schema-editor", { stdio: ["ignore", "pipe", "inherit"] });
+const external = process.env.EDITOR_URL;
+const server = external ? null : spawn("./bin/schema-editor", {
+  env: { HTTP_ADDR: "127.0.0.1:0" },
+  stdio: ["ignore", "pipe", "inherit"],
+});
 
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
-  await new Promise((resolve, reject) => {
+
+  const url = external || await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.once("exit", code => reject(new Error("サーバー終了 " + code)));
-    server.stdout.once("data", resolve);
+    server.stdout.once("data", chunk => resolve(chunk.toString().trim()));
   });
 
-  await page.goto("http://127.0.0.1:8080");
-  const card = page.locator(".react-flow__node").first();
+  await page.goto(url);
+
+  for (const path of ["/LICENSE.txt", "/THIRD_PARTY_NOTICES.txt", "/licenses/react-flow.txt"]) {
+    const response = await page.request.get(url + path);
+    assert.equal(response.status(), 200);
+    assert.match(await response.text(), /Copyright/i);
+  }
+
   await page.locator("section").waitFor();
+
+  assert.deepEqual(await page.locator("section button:disabled").evaluateAll(items =>
+    items.map(item => item.getAttribute("aria-label"))), ["Fit View", "Compact", "Detailed"]);
+
+  const card = page.locator(".react-flow__node").first();
   await page.locator(".react-flow").waitFor();
   assert.equal(await page.locator(".react-flow__attribution").count(), 0);
-  assert.equal(server.exitCode, null);
+  if (server) assert.equal(server.exitCode, null);
 
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
@@ -82,7 +98,7 @@ try {
   assert.ok(iconBox.x + iconBox.width < versionBox.x);
   assert.ok(Math.abs(iconBox.y + iconBox.height / 2 - versionBox.y - versionBox.height / 2) < 1);
   assert.equal(await page.locator("aside a").getAttribute("href"), "https://github.com/taknb2nch/datastore-schema-editor");
-  assert.ok(await page.locator("aside footer span").innerText());
+  assert.equal(await page.locator("aside footer span").innerText(), process.env.VERSION || "dev");
   await create.focus();
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Open");
@@ -187,6 +203,20 @@ try {
     assert.ok(Math.abs(reopened[key] - restored[key]) < 0.5);
   }
 
+  // A new browser context has no cookies or storage from the first page.
+  const fresh = await browser.newPage();
+  await fresh.goto(url);
+  await fresh.locator("input[type=file]").setInputFiles({
+    name: "transfer.yaml", mimeType: "application/yaml", buffer: collapsed,
+  });
+  await fresh.getByRole("button", { name: "Expand sidebar" }).waitFor();
+  await fresh.locator("article").waitFor();
+
+  const transfer = fresh.waitForEvent("download");
+  await fresh.getByRole("button", { name: "Save" }).click();
+  assert.deepEqual(await readFile(await (await transfer).path()), collapsed);
+  await fresh.close();
+
   await open(collapsed);
   assert.equal(await sidebar.getAttribute("aria-expanded"), "false");
   assert.deepEqual(await download(), collapsed);
@@ -260,7 +290,7 @@ try {
     kinds["id" + index] = {
       pName: "Record" + index, lName: "記録" + index,
       properties: Array.from({ length: 24 }, (_, i) => ({
-        pName: "Field" + i, lName: "項目" + i, type: "string", isKey: i === 0,
+        pName: "Field" + i, lName: "項目" + i, type: "string", isKey: i === 0, tags: i === 0 ? { datastore: "-" } : {},
       })),
     };
   }
@@ -353,6 +383,24 @@ try {
   await open(fitted);
   assert.deepEqual(await download(), fitted);
   await checkActualSize(parse(fitted.toString()).editor.viewport);
+
+  await list.last().dblclick();
+  const lastRow = page.locator("dialog tbody tr").last();
+  await lastRow.getByLabel("lName").fill("Updated");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
+  await list.last().click();
+
+  const target = page.locator("article").last().locator(".title strong");
+  await target.scrollIntoViewIfNeeded();
+  const pos = await target.boundingBox();
+  await drag(pos.x + 5, pos.y + 5, 40, 20);
+
+  const large = await download();
+  const many = parse(large.toString());
+  assert.equal(many.kinds.id31.properties[23].lName, "Updated");
+  assert.ok(many.editor.cards.id31.x > 510);
+  await open(large);
+  assert.deepEqual(await download(), large);
 
   const pair = {
     kinds: { a: { pName: "Alpha", extra: [null, ""] }, b: {}, c: {} },
@@ -496,6 +544,12 @@ editor: {cards: {order: {detailed: true}, basket: {x: 520, y: 50}}}
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "lName");
   await gridRows.first().getByLabel("type", { exact: true }).fill("int64");
+  const candidates = await editor.locator("datalist option").evaluateAll(items => items.map(item => item.value));
+
+  for (const type of ["int64", "Basket", "[]*model.Product"]) {
+    assert.ok(candidates.includes(type));
+  }
+
   await shot("add");
   await action("OK");
   await list.last().filter({ hasText: "Order" }).waitFor();
@@ -588,6 +642,6 @@ editor: {cards: {order: {detailed: true}, basket: {x: 520, y: 50}}}
   await page.waitForFunction(w => document.querySelector(".react-flow__node").getBoundingClientRect().width > w, width);
   console.log("Chrome", browser.version(), "ファイル操作・ドラッグ・パン・ズーム OK");
 } finally {
-  server.kill();
+  server?.kill();
   await browser.close();
 }
