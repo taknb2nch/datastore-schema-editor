@@ -82,8 +82,25 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
   const beforeFocus = useRef<{ x: number; y: number; zoom: number } | null>(null);
   const initialized = useRef(false);
   const positions = useRef(new Map<string, XYPosition>());
-  const { viewport, positions: saved, sidebarCollapsed } = editorState(doc);
-  const [collapsed, setCollapsed] = useState(sidebarCollapsed);
+  const { positions: saved } = editorState(doc);
+  const [collapsed, setCollapsed] = useState(false);
+
+  // Open and New remount the provider. Later edits keep the current camera.
+  function initialize(instance: ReactFlowInstance<Card>) {
+    flow.current = instance;
+
+    if (!positions.current.size) return;
+
+    let left = Infinity;
+    let top = Infinity;
+
+    for (const { x, y } of positions.current.values()) {
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+    }
+
+    void instance.setViewport({ x: 20 - left, y: 20 - top, zoom: 1 });
+  }
 
   useLayoutEffect(() => {
     const fixed = positions.current.size ? positions.current : saved;
@@ -134,8 +151,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
     }
   }
 
-  useImperativeHandle(ref, () => () =>
-    canvasSnapshot(doc, positions.current, flow.current?.getViewport() ?? viewport, collapsed));
+  useImperativeHandle(ref, () => () => canvasSnapshot(doc, positions.current));
 
   function focus(target: Card) {
     setNodes(current => current.map(node => ({ ...node, selected: node.id === target.id })));
@@ -145,8 +161,8 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
     const height = target.height!;
     const paneHeight = pane.current!.clientHeight;
     const paneWidth = pane.current!.clientWidth;
-    const view = flow.current?.getViewport() ?? viewport;
-    const zoom = Math.min(view.zoom, (paneWidth - 40) / width, (paneHeight - 40) / height);
+    const currentZoom = flow.current?.getZoom() ?? 1;
+    const zoom = Math.min(currentZoom, (paneWidth - 40) / width, (paneHeight - 40) / height);
 
     void flow.current?.setCenter(x + width / 2, y + height / 2, { zoom: Math.max(Number.EPSILON, zoom) });
   }
@@ -161,7 +177,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
               onClick={event => {
                 if (event.detail > 1) return;
 
-                beforeFocus.current = flow.current?.getViewport() ?? viewport;
+                beforeFocus.current = flow.current?.getViewport() ?? null;
                 focus(node);
               }}
               onDoubleClick={() => {
@@ -204,9 +220,9 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
             onNodeDoubleClick={(event, node) => {
               if (!busy && !(event.target as Element).closest("button")) onEdit(node.data.id);
             }}
-            onInit={instance => { flow.current = instance; }}
+            onInit={initialize}
             autoPanOnNodeDrag={false} autoPanOnSelection={false} nodesDraggable={!busy} disableKeyboardA11y={busy} selectionKeyCode="Shift"
-            defaultViewport={viewport} minZoom={Math.min(Number.EPSILON, viewport.zoom)} maxZoom={Math.max(2, viewport.zoom)}
+            minZoom={Number.EPSILON} maxZoom={2}
             nodesConnectable={false} deleteKeyCode={null}>
             <Background gap={22} size={1} color="#d1d6dc" />
           </ReactFlow>

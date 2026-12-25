@@ -1,0 +1,15 @@
+**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/*.ts
+!frontend/src/*.tsx
+!frontend/src/*.css
+!frontend/public/licenses/react-flow.txt
+!scripts/notices.mjs
+!LICENSE
+!backend/go.mod
+!backend/cmd/datastore-schema-editor/main.go
+!backend/web/embed.go

@@ -1,0 +1,5 @@
+services:
+  editor:
+    image: ${EDITOR_IMAGE:-ghcr.io/taknb2nch/datastore-schema-editor:latest}
+    ports:
+      - "127.0.0.1:${EDITOR_PORT:-8080}:8080"

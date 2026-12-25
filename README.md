@@ -1,51 +1,114 @@
 # Datastore Schema Editor
 
-Go 1.23 以上、Node.js 24、npm、Make を使用する。リポジトリ直下で以下を実行し、Chrome で http://127.0.0.1:8080 を開く。終了は Ctrl+C。
+Datastore 向けの独自 YAML 定義を Chrome で開き、Kind の配置とプロパティを編集するローカルツールです。[Datastore Console](https://github.com/taknb2nch/datastore-console) はエンティティの閲覧・操作に使います。このエディタは Datastore に接続せず、Go コードの生成は既存の Generator に任せます。
+
+![検証用の CatalogItem、Basket、Order を配置した画面](docs/canvas.png)
+
+## Docker Compose で起動する
+
+イメージ公開後は `compose.yaml` だけを保存し、そのディレクトリで次を実行します。
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+[ローカル画面](http://127.0.0.1:8080) を開き、終了時は `docker compose down` を実行します。既定のイメージは `ghcr.io/taknb2nch/datastore-schema-editor:latest` です。ホスト側のポートは `.env` の `EDITOR_PORT` で変更できます。
+
+公開前やローカルでの検証時は、リポジトリ直下の `.env` に `EDITOR_IMAGE=datastore-schema-editor:local` を指定し、pull を省略して次を実行します。
+
+```sh
+make docker
+docker compose up -d
+```
+
+## 単一バイナリで起動する
+
+GitHub にログインし、Actions の成功した実行の Artifacts から `datastore-schema-editor-<コミット SHA>` をダウンロードして展開します。保持期限後はソースからビルドしてください。
+
+対象は Linux と macOS の amd64 / arm64、Windows の amd64 です。OS と CPU に合うファイルを選んでください。起動には Go も Node.js も不要です。
+
+```sh
+chmod +x datastore-schema-editor
+./datastore-schema-editor
+```
+
+macOS は darwin、Linux は linux の各 CPU 用ディレクトリで実行します。Windows は PowerShell で `.\datastore-schema-editor.exe` を実行します。Chrome で [ローカル画面](http://127.0.0.1:8080) を開き、終了時は端末で Ctrl+C を押します。
+
+8080 が使用中なら `HTTP_ADDR=127.0.0.1:9090 ./datastore-schema-editor` のように指定します。Windows では PowerShell で `$env:HTTP_ADDR="127.0.0.1:9090"` を設定してから起動します。認証機能はありません。端末内だけで使うため、ループバックを指定してください。
+
+## docker run で起動する
+
+リポジトリ直下で Docker BuildKit を使ってローカルイメージを作成します。
+
+```sh
+make docker VERSION=v0.1.0
+docker run --rm -p 127.0.0.1:8080:8080 datastore-schema-editor:local
+```
+
+コンテナのログに出る未認証の警告と URL はコンテナ内の待受設定です。ホストでは 127.0.0.1 と公開ポートを使って開きます。Ctrl+C で停止します。コンテナは非 root で動作し、YAML 用のボリュームは不要です。Go サーバーは埋め込んだ静的ファイルだけを配信します。YAML の解析・編集・状態管理・保存はブラウザ内で完結します。
+
+## 基本操作
+
+1. **New** で空の定義を作るか、**Open** でローカルの YAML を選びます。未保存なら切り替え前に確認します。読み込みに失敗しても編集中の内容は残ります。
+2. **Add Kind** で追加します。左の一覧をクリックすると該当カードへ移動し、一覧またはカードのダブルクリックで編集できます。物理名は一意にします。内部識別名は追加時に自動生成され、改名後も変わりません。
+3. **Insert Row** でプロパティを追加し、型を候補から選ぶか入力します。Tab で次の欄へ移動できます。Tags では Add Tag で追加し、ゴミ箱（Remove Tag）で削除します。Key、Embedded、Required、Deprecated、説明を設定し、Move Up / Down で順番を調整します。OK で反映し、Cancel で取り消します。Kind の Delete は確認後に確定します。
+4. カードをドラッグして配置します。Shift ＋ 背景ドラッグで範囲選択し、選択枠をドラッグすると一括移動できます。背景ドラッグでパン、ホイールでズーム、1:1 で等倍、Fit View で全体を表示します。Compact / Detailed は全体、カードの ＋ / − は個別に切り替えます。
+5. **Save** で YAML をダウンロードします。元ファイルへの直接上書きや自動保存はありません。ブラウザにダウンロードを依頼した後の中断やディスク書き込み失敗は検知できません。
+
+定義・カード移動・簡易／詳細表示の変更で Unsaved が点灯します。Save は `editor.cards` に各カードの座標と表示モードを記録します。ズーム・パン・等倍・Fit View・パネル開閉・選択は一時的で、保存結果に影響しません。Open ではカードを復元し、パネル展開・未選択で、カード全体の左上に余白を取って 100% で表示します。画面外のカードも含めて見るには Fit View を使います。
+
+## 制約と互換性
+
+- 1 ファイル単位で扱います。登録順、プロパティ順、未知項目、空値を保持し、変換可能な `tag` は `tags` に統一します。コメント位置や書式は変わることがあります。再保存が安定しない場合などは出力を止めます。
+- 改名・削除時の参照警告は文字列による推定です。参照は自動更新しません。手動配置後の詳細表示ではカードが重なる場合があります。Undo / Redo、グループ、imports・settings の編集は未対応です。
+- React と TypeScript で UI と操作を分離し、React Flow でキャンバスを操作します。yaml の Document で元の定義を部分更新し、Vite のビルド結果を Go の embed で組み込みます。[仕様](docs/SPEC.md) と [開発計画](docs/PLAN.md) も参照してください。
+
+### v0.1.0 の検証範囲
+
+- Chrome 161 の E2E で負の座標を含む等倍表示、手動の Fit View、パネル展開、未選択、保存座標の維持、Tags の編集・削除・取消・確定を確認しました。初期表示の変更前には提供モデルと yaml.v3 v3.0.1 で原本、未編集保存、詳細表示、部分編集、新規作成、Kind 追加後の Unmarshal → Normalize → Validate が成功しました。
+
+- 永続化仕様の変更前に Linux amd64 の単一バイナリと Docker で Chrome for Testing 161 の E2E を実施しました。32 Kind × 24 プロパティの閲覧・移動・編集・保存、別ブラウザコンテキストでの復元を含みます。Compose でも起動・停止を確認しました。公開ジョブではイメージを再ビルドします。Docker の arm64 版を含む他の対象 OS・CPU はビルドのみで、起動は未確認です。別端末での動作は未確認です。
+- 変更前の検証では提供モデルと yaml.v3 v3.0.1 を一時 Go モジュールで使用し、実サンプル原本、未編集保存、当時の表示設定付き、Kind とプロパティの論理名変更、新規の空定義と Kind 追加後で Unmarshal → Normalize → Validate が成功しました。既存定義は正規化後、意図した変更以外が一致しました。新規 settings は [SPEC §3.3](docs/SPEC.md) の既定値です。実資料は通常のテストや配布物に含めません。
+- ユーザー実環境では Phase 5.5 以前の保存 YAML で既存 Generator の Go コード生成に成功しています。開発環境には本体がなく、現行のカード設定を含む出力でのコード生成は未確認です。初期版の互換性確認はこの点が残っています。
+
+## ソースからのビルドとテスト
+
+Go 1.23 以上（検証は 1.27）、Node.js 24、npm、GNU Make、Python 3.10 以上を使用します。
 
 ```sh
 make build
-./bin/schema-editor
+./bin/datastore-schema-editor
 ```
 
-初回と依存定義変更時は npm ci を実行する。配布に必要なのはバイナリのみ。開発時はビルド後に `npm run dev` で Vite を起動できる。実データの確認には Go の配信を使う。
+ルートで Make を実行します。Vite の出力先は frontend/dist です。Makefile と Dockerfile が成果物を backend/web/dist にコピーし、backend/web/embed.go が静的ファイルを組み込みます。Go のエントリーポイントは backend/cmd/datastore-schema-editor です。
 
-- `make test` で型検査、ビルド、YAML、Go 配信、レビュー処理のテストを実行する。
-- `node_modules/.bin/playwright-core install chromium --no-shell` で Chrome for Testing を用意し、8080 を空けて `make test-chrome` を実行する。Linux では libasound2 等の Chrome 用共有ライブラリが必要。
-- `make clean` で bin と dist を削除する。
+クローン直後に backend で Go コマンドを直接使う場合は、先にルートで `make frontend` を実行してください。
 
-## Phase 1 の選定と検証
+初回と依存定義の変更時に npm ci を実行します。開発用の Vite は `make dev` で起動できます。実資料の確認には Go 配信を使ってください。
 
-- Go 標準の embed と HTTP サーバーでビルド済みファイルをループバックに配信する。ブラウザの File、Blob、ダウンロード機能でローカル処理できるため、YAML 操作用 API は設けない。
-- React と TypeScript で UI と型付き操作を分離し、Vite で静的配信用にまとめる。React Flow はドラッグ、範囲選択、パン、ズームを標準で扱える。Chrome for Testing 161 で固定カードの移動・パン・ズーム、ファイル選択・ダウンロード・再保存、構文エラー時のダウンロード抑止、ファイル操作中の通信がないことを確認した。
-- 検証画面の固定カードは YAML と独立している。定義・配置・表示モードの変更は `src/state.ts` の reducer と単体テストで検証した。画面との接続は後続で行う。ドラッグ中は一時座標だけを描画し、終了時に対象全件の座標を一つの操作として渡す。定義変更は文書を複製してから適用する。履歴、表示設定の永続化、タグ変換、編集 UI は今回の対象外。
-- yaml の Document はマッピング順、未知項目、コメントを残して特定の値だけ変更できる。整数は BigInt で読み、出力時には YAML 1.1 で別の型になる文字列も引用する。構文エラーや警告、再保存で出力が変わる場合はダウンロードを止める。コメント位置の完全保持は保証しない。値・型・順序の変化や小数の表記変更を検出した場合も出力を止める。
-- 実サンプルをローカルで未編集のまま、または先頭 Kind の lName だけ変更して保存し、再解析後の値・Kind 順・プロパティ順と再保存の出力一致を確認した。未知項目、コメント、空値、大整数は独立データでも検証した。
-- 一時 Go モジュールで提供モデルと yaml.v3 v3.0.1 を使用し、原本と両出力を Unmarshal → Normalize → Validate の順で検証した。正規化後のモデルは意図した変更以外一致した。Normalize 前の Validate は原本でもキーのタグ判定に失敗する。Generator 本体がなくコード生成は未確認。editor の互換性は Phase 2 で扱う。
+```sh
+make test
+frontend/node_modules/.bin/playwright-core install chromium --no-shell
+make test-e2e
+```
 
-## Phase 2 のファイル操作と互換性
+`make test` は型検査、ビルド、TypeScript・Go・レビュー処理のテストを行います。Linux の Chrome には libasound2 等の共有ライブラリが必要です。`make test-chrome` も同じ E2E を実行します。起動済みの上記コンテナには `EDITOR_URL=http://127.0.0.1:8080 VERSION=v0.1.0 node frontend/tests/chrome.mjs` を使います。`make clean` は bin、frontend/dist、backend/web/dist を削除します。
 
-新規作成またはローカル YAML の選択後、保存ボタンで YAML をダウンロードする。保存時に値や識別名が変わる入力はファイル選択時に通知し、現在の文書を維持する。ブラウザにダウンロードを依頼した後の中断やディスクへの書き込み結果は検知できない。
+## バージョンと配布準備
 
-実サンプルの未編集、editor 追加、さらに論理名を部分編集した出力と新規 YAML を、一時 Go モジュールで提供モデルと yaml.v3 v3.0.1 により Unmarshal → Normalize → Validate の順で確認した。通常の Unmarshal は editor を無視し、既存定義は意図した変更以外一致した。モデルはタグを空白と最初のコロンで分け、引用なしの値も受け付ける。正規化時にキー順にソートするため、独立データで tag から tags への変換前後の FormatTag の一致も確認した。Generator 本体は未提供で、本体の読み込みオプションと実際のコード生成は未検証。
+`make version` は HEAD の vX.Y.Z タグを表示し、該当タグがない場合や作業ツリーに変更がある場合は dev です。Makefile の VERSION をフロントエンドに渡して一覧下部に表示します。タグなしで配布候補を試すには `make binaries VERSION=v0.1.0` を実行します。以前の成果物を残したくない場合は先に `make clean` を実行してください。5 種類のバイナリとライセンス文が bin/release にできます。`make build` と `make docker` でも同じ指定が使えます。
 
-## Phase 3 の閲覧操作
+[GitHub Actions](.github/workflows/release.yaml) は手動実行または vX.Y.Z タグの push でテストし、バイナリとライセンス文、SHA256SUMS を Actions の成果物に保存します。ブランチ指定時は dev です。手動実行ではイメージを公開しません。
 
-Open でファイルを開く。左の Kinds から物理名を選ぶとカードに移動する。All kinds の Compact / Detailed で一括変更し、各カードの ＋ / − で個別に切り替える。K はキーを示す。省略された名前や型はマウスを重ねて確認できる。
+### GHCR への公開
 
-Save で表示モードの変更を含む YAML をダウンロードする。保存済みの配置とビューポートは読み込み時に復元する。自動配置、ドラッグ移動、背景ドラッグによるパン、ホイールによるズームはこの段階では保存されない。Shift ＋ ドラッグで範囲選択できる。
+1. 最終確認後に管理者が main の承認済みコミットへ未使用の安定版タグ（例 `v0.1.0`）を付けて push します。タグ作成権限は信頼できる管理者に限定してください。
+2. テスト成功後、Actions が GITHUB_TOKEN を使い Linux amd64 / arm64 を `ghcr.io/taknb2nch/datastore-schema-editor` に公開します。タグ名がバージョンになり、最高の安定版だけが latest を更新します。GitHub Release の作成は不要です。
+3. 初回は GitHub Packages でリポジトリの関連付けと公開範囲を確認し、一般配布時に Public に設定します。バージョンタグと latest の両方を `docker buildx imagetools inspect` で確認します。
 
-Chrome for Testing 161 で実サンプルの全10 Kind と108プロパティの表示順・名称・型・キーを照合し、一覧から全カードへ移動できることを確認した。
+## ライセンス
 
-## Phase 4 のキャンバス操作
+本体は [MIT](LICENSE) © 2026 taknb2nch。起動後はバイナリ・Docker ともに [本体](http://127.0.0.1:8080/LICENSE.txt)、[第三者ライセンス](http://127.0.0.1:8080/THIRD_PARTY_NOTICES.txt)、[React Flow](http://127.0.0.1:8080/licenses/react-flow.txt) を参照できます。ポートを変更した場合は URL も変更してください。
 
-カードをドラッグして移動する。Shift を押しながら背景をドラッグして範囲選択し、選択枠をドラッグするとまとめて移動できる。背景ドラッグでパン、ホイールまたはツールバーの − / ＋ でズーム、100% で画面中央の位置を保ったまま等倍に戻し、Fit View で全体を表示する。
-
-自動配置では詳細表示に必要なスペースを確保する。表示切り替えで位置は変わらないため、手動で近づけたカードは展開時に重なることがある。
-
-移動の確定と表示モードの変更で Unsaved が点灯する。選択や表示範囲の変更だけでは点灯しない。Save はいつでも使用でき、自動配置を含む全カードの座標と現在の表示範囲を YAML に記録する。
-
-実サンプルに負数・小数の座標と小数倍率を加えた保存結果を、Phase 2 と同じ Go モデルと yaml.v3 で検証した。Normalize と Validate が成功し、正規化後のモデルは原本と一致した。Generator 本体のコード生成は未確認。
-
-## Generator 互換性の確認範囲
-
-ユーザーの実環境では、Phase 5.5 以前にエディタで作成・保存した YAML を既存 Generator に入力し、Go コードの生成に成功した。開発環境では提供モデルでの読み込み・正規化・検証を行っている。Generator 本体の実行は自動テストに含めていない。Phase 5.5 で追加した `editor.sidebarCollapsed` を含む YAML でのコード生成は未確認。
+Go 側は標準ライブラリのみです。ビルド時に Go の LICENSE・PATENTS と npm の本番依存のライセンスを収録します。GitHub のロゴはリポジトリへのリンクに使用しています。[GitHub のブランドガイド](https://brand.github.com/foundations/logo) を参照してください。

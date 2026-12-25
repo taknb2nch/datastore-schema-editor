@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import type { Document } from "yaml";
 import { commitKind, draft, property, references, setKey, type Row, type Tag } from "./edit";
 import { definitions } from "./layout";
+import { ToolButton } from "./ToolButton";
 import { updateSchema } from "./model";
 
 function Modal({ title, cancel, children, large = false }: {
@@ -39,7 +40,7 @@ function Tags({ row, close, apply }: { row: Row; close: () => void; apply: (tags
               <textarea key={field} rows={1} aria-label={field} placeholder={field} value={tag[field]}
                 onChange={e => setTags(tags.map(t => t === tag ? { ...tag, [field]: e.target.value } : t))} />
             ))}
-            <button onClick={() => setTags(tags.filter(t => t !== tag))}>Remove</button>
+            <ToolButton label="Remove Tag" onClick={() => setTags(tags.filter(t => t !== tag))} />
           </div>
         ))}
       </div>
