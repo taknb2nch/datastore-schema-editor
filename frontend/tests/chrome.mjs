@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -7,7 +8,7 @@ import { parse } from "yaml";
 
 const browser = await chromium.launch({ channel: "chromium" });
 const external = process.env.EDITOR_URL?.replace(/\/+$/, "");
-const server = external ? null : spawn("./bin/schema-editor", {
+const server = external ? null : spawn(fileURLToPath(new URL("../../bin/datastore-schema-editor", import.meta.url)), {
   env: { HTTP_ADDR: "127.0.0.1:0" },
   stdio: ["ignore", "pipe", "inherit"],
 });

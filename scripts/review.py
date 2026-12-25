@@ -29,7 +29,7 @@ def review_input():
     head = git("rev-parse", "HEAD").strip()
     base = git("merge-base", "refs/heads/main", head).strip()
     diff = git(
-        "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+        "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames",
         base, head, "--", ".", ":(top,exclude)docs/sample",
     )
 

@@ -4,20 +4,38 @@ Datastore 向けの独自 YAML 定義を Chrome で開き、Kind の配置とプ
 
 ![検証用の CatalogItem、Basket、Order を配置した画面](docs/canvas.png)
 
+## Docker Compose で起動する
+
+イメージ公開後は `compose.yaml` だけを保存し、そのディレクトリで次を実行します。
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+[ローカル画面](http://127.0.0.1:8080) を開き、終了時は `docker compose down` を実行します。既定のイメージは `ghcr.io/taknb2nch/datastore-schema-editor:latest` です。ホスト側のポートは `.env` の `EDITOR_PORT` で変更できます。
+
+公開前やローカルでの検証時は、リポジトリ直下の `.env` に `EDITOR_IMAGE=datastore-schema-editor:local` を指定し、pull を省略して次を実行します。
+
+```sh
+make docker
+docker compose up -d
+```
+
 ## 単一バイナリで起動する
 
 対象は Linux と macOS の amd64 / arm64、Windows の amd64 です。OS と CPU に合うファイルを選んでください。起動には Go も Node.js も不要です。
 
 ```sh
-chmod +x schema-editor-linux-amd64
-./schema-editor-linux-amd64
+chmod +x datastore-schema-editor
+./datastore-schema-editor
 ```
 
-macOS はファイル名の linux を darwin に置き換えます。Windows は PowerShell で `.\schema-editor-windows-amd64.exe` を実行します。Chrome で [ローカル画面](http://127.0.0.1:8080) を開き、終了時は端末で Ctrl+C を押します。
+macOS は darwin、Linux は linux の各 CPU 用ディレクトリで実行します。Windows は PowerShell で `.\datastore-schema-editor.exe` を実行します。Chrome で [ローカル画面](http://127.0.0.1:8080) を開き、終了時は端末で Ctrl+C を押します。
 
-8080 が使用中なら `HTTP_ADDR=127.0.0.1:9090 ./schema-editor-linux-amd64` のように指定します。Windows では PowerShell で `$env:HTTP_ADDR="127.0.0.1:9090"` を設定してから起動します。認証機能はありません。端末内だけで使うため、ループバックを指定してください。
+8080 が使用中なら `HTTP_ADDR=127.0.0.1:9090 ./datastore-schema-editor` のように指定します。Windows では PowerShell で `$env:HTTP_ADDR="127.0.0.1:9090"` を設定してから起動します。認証機能はありません。端末内だけで使うため、ループバックを指定してください。
 
-## Docker で起動する
+## docker run で起動する
 
 リポジトリ直下で Docker BuildKit を使ってローカルイメージを作成します。
 
@@ -56,18 +74,20 @@ Go 1.23 以上（検証は 1.27）、Node.js 24、npm、GNU Make、Python 3.10 �
 
 ```sh
 make build
-./bin/schema-editor
+./bin/datastore-schema-editor
 ```
 
-初回と依存定義の変更時に npm ci を実行します。開発用の Vite は `npm run dev` で起動できます。実資料の確認には Go 配信を使ってください。
+ルートで Make を実行します。Vite の出力先は frontend/dist です。Makefile と Dockerfile が成果物を backend/web/dist にコピーし、backend/web/embed.go が静的ファイルを組み込みます。Go のエントリーポイントは backend/cmd/datastore-schema-editor です。
+
+初回と依存定義の変更時に npm ci を実行します。開発用の Vite は `make dev` で起動できます。実資料の確認には Go 配信を使ってください。
 
 ```sh
 make test
-node_modules/.bin/playwright-core install chromium --no-shell
+frontend/node_modules/.bin/playwright-core install chromium --no-shell
 make test-e2e
 ```
 
-`make test` は型検査、ビルド、TypeScript・Go・レビュー処理のテストを行います。Linux の Chrome には libasound2 等の共有ライブラリが必要です。`make test-chrome` も同じ E2E を実行します。起動済みの上記コンテナには `EDITOR_URL=http://127.0.0.1:8080 VERSION=v0.1.0 node tests/chrome.mjs` を使います。`make clean` は bin と dist を削除します。
+`make test` は型検査、ビルド、TypeScript・Go・レビュー処理のテストを行います。Linux の Chrome には libasound2 等の共有ライブラリが必要です。`make test-chrome` も同じ E2E を実行します。起動済みの上記コンテナには `EDITOR_URL=http://127.0.0.1:8080 VERSION=v0.1.0 node frontend/tests/chrome.mjs` を使います。`make clean` は bin、frontend/dist、backend/web/dist を削除します。
 
 ## バージョンと配布準備
 

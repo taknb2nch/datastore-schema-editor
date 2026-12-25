@@ -6,25 +6,28 @@ review-preview:
 review:
 	@python3 scripts/review.py
 
-.PHONY: build test clean test-chrome
+.PHONY: build test clean test-chrome dev
 
-node_modules/.installed: package.json package-lock.json
-	npm ci --no-audit --no-fund
+frontend/node_modules/.installed: frontend/package.json frontend/package-lock.json
+	npm --prefix frontend ci --no-audit --no-fund
 	touch $@
 
+dev: frontend/node_modules/.installed
+	VERSION=dev npm --prefix frontend run dev
+
 build: frontend
-	CGO_ENABLED=0 go build -o bin/schema-editor .
+	cd backend && CGO_ENABLED=0 go build -o ../bin/datastore-schema-editor ./cmd/datastore-schema-editor
 
 test: build
-	npm test
-	go test .
+	npm --prefix frontend test
+	cd backend && go test ./...
 	python3 -m unittest discover -s scripts
 
 test-chrome: build
-	node tests/chrome.mjs
+	node frontend/tests/chrome.mjs
 
 clean:
-	rm -rf bin dist
+	rm -rf bin frontend/dist backend/web/dist
 
 IMAGE ?= datastore-schema-editor:local
 VERSION ?= $(shell test -z "$$(git status --porcelain 2>/dev/null)" && git tag --points-at HEAD --sort=-version:refname 2>/dev/null | grep -E '^v[0-9]+[.][0-9]+[.][0-9]+$$' | head -1)
@@ -40,17 +43,19 @@ docker: version
 
 test-e2e: test-chrome
 
-frontend: node_modules/.installed
-	GO_NOTICES="$$(go env GOROOT)" npm run build
+frontend: frontend/node_modules/.installed
+	GO_NOTICES="$$(go env GOROOT)" npm --prefix frontend run build
+	rm -rf backend/web/dist
+	cp -R frontend/dist backend/web/dist
 
 .PHONY: binaries
 
 binaries: frontend
 	mkdir -p bin/release
-	cp dist/LICENSE.txt dist/THIRD_PARTY_NOTICES.txt bin/release/
-	set -e; for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
+	cp backend/web/dist/LICENSE.txt backend/web/dist/THIRD_PARTY_NOTICES.txt bin/release/
+	set -e; cd backend; for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
 		os=$${target%/*}; arch=$${target#*/}; suffix=; \
 		if [ "$$os" = windows ]; then suffix=.exe; fi; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath \
-			-o "bin/release/schema-editor-$$os-$$arch$$suffix" .; \
+			-o "../bin/release/$$os-$$arch/datastore-schema-editor$$suffix" ./cmd/datastore-schema-editor; \
 	done

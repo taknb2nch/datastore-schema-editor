@@ -31,7 +31,7 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: make test
-      - run: node_modules/.bin/playwright-core install --with-deps chromium --no-shell
+      - run: frontend/node_modules/.bin/playwright-core install --with-deps chromium --no-shell
       - run: make test-e2e
       - run: make docker
       - name: Test container
@@ -39,11 +39,11 @@ jobs:
           id=$(docker run --rm -d -p 127.0.0.1:18086:8080 datastore-schema-editor:local)
           trap 'docker stop "$id"' EXIT
           test "$(docker inspect --format '{{.Config.User}}' "$id")" = "65532:65532"
-          EDITOR_URL=http://127.0.0.1:18086 node tests/chrome.mjs
+          EDITOR_URL=http://127.0.0.1:18086 node frontend/tests/chrome.mjs
       - run: make binaries
-      - run: cd bin/release && sha256sum schema-editor-* *.txt > SHA256SUMS
+      - run: cd bin/release && sha256sum */datastore-schema-editor* *.txt > SHA256SUMS && sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: schema-editor-${{ github.sha }}
+          name: datastore-schema-editor-${{ github.sha }}
           path: bin/release/
           if-no-files-found: error

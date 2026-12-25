@@ -1,27 +1,18 @@
 package main
 
 import (
-	"embed"
 	"fmt"
-	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"os"
+
+	"github.com/taknb2nch/datastore-schema-editor/web"
 )
 
-//go:embed dist
-var assets embed.FS
-
 func handler() http.Handler {
-	root, err := fs.Sub(assets, "dist")
-
-	if err != nil {
-		panic(err)
-	}
-
 	mux := http.NewServeMux()
-	files := http.FileServerFS(root)
+	files := http.FileServerFS(web.Files())
 
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "connect-src 'none'; form-action 'none'")

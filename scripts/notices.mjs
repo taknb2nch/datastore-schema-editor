@@ -25,5 +25,5 @@ for (const [directory, pkg] of Object.entries(packages)) {
 const go = process.env.GO_NOTICES || execFileSync("go", ["env", "GOROOT"], { encoding: "utf8" }).trim();
 notices.push("Go (BSD-3-Clause)", read(go + "/LICENSE"), read(go + "/PATENTS"));
 
-copyFileSync("LICENSE", "dist/LICENSE.txt");
+copyFileSync("../LICENSE", "dist/LICENSE.txt");
 writeFileSync("dist/THIRD_PARTY_NOTICES.txt", notices.join("\n\n") + "\n");
