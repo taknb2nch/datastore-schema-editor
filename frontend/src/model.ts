@@ -3,7 +3,6 @@ import { checkAliases, checkedYaml, readYaml } from "./yaml.ts";
 
 type Schema = Document;
 type Point = { x: number; y: number };
-type Viewport = Point & { zoom: number };
 
 const initial = `imports: []
 kinds: {}
@@ -61,23 +60,8 @@ function coordinate(value: unknown, path: string) {
 
 export function editorState(doc: Schema) {
   const editor = doc.get("editor");
-  const view = doc.getIn(["editor", "viewport"]);
 
-  if ((editor !== undefined && !isMap(editor)) || (view !== undefined && !isMap(view))) {
-    throw new Error("editor and viewport must be mappings.");
-  }
-
-  const sidebarCollapsed = editor?.has("sidebarCollapsed") ? editor.get("sidebarCollapsed") : false;
-
-  if (typeof sidebarCollapsed !== "boolean") throw new Error("editor.sidebarCollapsed must be true or false.");
-
-  const viewport = { x: 0, y: 0, zoom: 1 };
-
-  for (const key of ["x", "y", "zoom"] as const) {
-    if (view?.has(key)) viewport[key] = coordinate(view.get(key), "viewport." + key);
-  }
-
-  if (viewport.zoom <= 0) throw new Error("Zoom must be positive.");
+  if (editor !== undefined && !isMap(editor)) throw new Error("editor must be a mapping.");
 
   const positions = new Map<string, Point>();
   const details = new Map<string, boolean>();
@@ -99,7 +83,7 @@ export function editorState(doc: Schema) {
     }
   }
 
-  return { positions, details, viewport, sidebarCollapsed };
+  return { positions, details };
 }
 
 export function openSchema(source = initial): Schema {
@@ -121,7 +105,6 @@ export function openSchema(source = initial): Schema {
 }
 
 type Update =
-  | { type: "viewport"; value: Viewport; sidebarCollapsed?: boolean }
   | { type: "cards"; values: ReadonlyMap<string, { position?: Point; detailed?: boolean }> }
   | { type: "rename"; id: string; name: string }
   | { type: "delete"; id: string }
@@ -167,7 +150,7 @@ export function updateSchema(source: Schema, change: Update) {
     }
   }
 
-  function setNumbers(path: string[], values: Point | Viewport) {
+  function setNumbers(path: string[], values: Point) {
     for (const [key, value] of Object.entries(values)) {
       // 数値の型と原表記を構文解析時と揃えて保存前比較に使う。
       const node = readYaml(String(coordinate(value, key))).contents;
@@ -175,11 +158,7 @@ export function updateSchema(source: Schema, change: Update) {
     }
   }
 
-  if (change.type === "viewport") {
-    setNumbers(["editor", "viewport"], change.value);
-
-    if (change.sidebarCollapsed !== undefined) put(["editor"], "sidebarCollapsed", change.sidebarCollapsed);
-  } else if (change.type === "cards") {
+  if (change.type === "cards") {
     for (const [id, card] of change.values) {
       if (!definitions.has(id)) throw new Error("未登録の識別名 " + id);
 
@@ -302,6 +281,14 @@ export function saveSchema(source: Schema) {
 
   editorState(doc);
 
+  // Exclude transient controls without dropping unrelated editor extensions.
+  const editor = doc.get("editor");
+
+  if (isMap(editor)) {
+    editor.delete("viewport");
+    editor.delete("sidebarCollapsed");
+  }
+
   const definitions = kinds(doc);
 
   for (const id of entries(doc.getIn(["editor", "cards"]), "editor.cards").keys()) {
@@ -341,12 +328,8 @@ export function saveSchema(source: Schema) {
   return { output, warnings };
 }
 
-export function canvasSnapshot(
-  doc: Schema, positions: ReadonlyMap<string, Point>, viewport: Viewport,
-  sidebarCollapsed: boolean,
-) {
+export function canvasSnapshot(doc: Schema, positions: ReadonlyMap<string, Point>) {
   const values = new Map(Array.from(positions, ([id, position]) => [id, { position }]));
-  const placed = updateSchema(doc, { type: "cards", values });
 
-  return updateSchema(placed, { type: "viewport", value: viewport, sidebarCollapsed });
+  return updateSchema(doc, { type: "cards", values });
 }
