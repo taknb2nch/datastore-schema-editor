@@ -148,6 +148,7 @@ dialog input:not([type=checkbox]), dialog textarea {
 }
 dialog textarea { resize: vertical; max-height: 18vh; }
 .tags { overflow: auto; }
+.tags button { flex: none; }
 .tags div + div { margin-top: 5px; }
 .grid { flex: 1; overflow: auto; min-height: 100px; border: 1px solid var(--border); border-radius: 5px; }
 .grid p { text-align: center; margin-top: 26px; }

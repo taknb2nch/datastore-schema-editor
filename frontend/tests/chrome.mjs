@@ -586,6 +586,17 @@ editor: {cards: {order: {detailed: true}, basket: {x: 520, y: 50}}}
   assert.equal(await remove.first().getAttribute("title"), "Remove Tag");
   assert.equal(await remove.first().innerText(), "");
   assert.equal(await remove.first().locator("svg").count(), 1);
+
+  const box = await remove.first().boundingBox();
+  const icon = await remove.first().locator("svg").boundingBox();
+  const field = await values.first().boundingBox();
+
+  assert.deepEqual([box.width, box.height, icon.width, icon.height], [32, 32, 18, 18]);
+  assert.equal(icon.x + icon.width / 2, box.x + box.width / 2);
+  assert.equal(icon.y + icon.height / 2, box.y + box.height / 2);
+  assert.equal(box.x - field.x - field.width, 8);
+  assert.equal(box.y + box.height / 2, field.y + field.height / 2);
+
   await values.last().fill("discard");
   await remove.first().press("Enter");
   assert.equal(await remove.count(), 1);
