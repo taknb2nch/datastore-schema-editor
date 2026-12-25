@@ -19,6 +19,8 @@ try {
   await page.goto("http://127.0.0.1:8080");
   const card = page.locator(".react-flow__node").first();
   await page.locator("section").waitFor();
+  await page.locator(".react-flow").waitFor();
+  assert.equal(await page.locator(".react-flow__attribution").count(), 0);
   assert.equal(server.exitCode, null);
 
   for (const colorScheme of ["light", "dark"]) {

@@ -199,6 +199,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
       <main ref={pane}>
         <ControlsContext.Provider value={{ busy, toggle }}>
           <ReactFlow forceColorMode="light" nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
+            proOptions={{ hideAttribution: true }}
             zoomOnDoubleClick={false}
             onNodeDoubleClick={(event, node) => {
               if (!busy && !(event.target as Element).closest("button")) onEdit(node.data.id);
