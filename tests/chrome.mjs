@@ -60,15 +60,25 @@ try {
   }
 
   const tools = page.locator("section button");
-  const names = ["New", "Open", "Save", "Add Kind", "Zoom out", "Zoom in", "Fit View", "Compact", "Detailed"];
+  const names = ["New", "Open", "Save", "Add Kind", "Zoom out", "Zoom in", "100%", "Fit View", "Compact", "Detailed"];
 
   for (const name of names) {
     const control = page.getByRole("button", { name, exact: true });
-    assert.equal(await control.getAttribute("title"), name);
+    assert.equal(await control.getAttribute("title"), name === "100%" ? "Reset zoom to 100%" : name);
     assert.equal(await control.locator("svg").count(), 1);
   }
 
-  assert.equal(await tools.count(), 10);
+  assert.deepEqual(await tools.evaluateAll(items => items.map(item => item.getAttribute("aria-label"))), names);
+  assert.ok(await tools.evaluateAll(items => items.every(item =>
+    !item.textContent && item.offsetWidth === 32 && item.offsetHeight === 32)));
+  assert.equal(await page.locator(".modes").innerText(), "All kinds");
+
+  const logo = page.getByRole("link", { name: "GitHub repository" }).locator("svg");
+  const iconBox = await logo.boundingBox();
+  const versionBox = await page.locator("aside footer span").boundingBox();
+
+  assert.ok(iconBox.x + iconBox.width < versionBox.x);
+  assert.ok(Math.abs(iconBox.y + iconBox.height / 2 - versionBox.y - versionBox.height / 2) < 1);
   assert.equal(await page.locator("aside a").getAttribute("href"), "https://github.com/taknb2nch/datastore-schema-editor");
   assert.ok(await page.locator("aside footer span").innerText());
   await create.focus();
@@ -161,6 +171,7 @@ try {
   await page.keyboard.press("Space");
   assert.equal(await sidebar.getAttribute("aria-label"), "Expand sidebar");
   assert.equal(await page.locator("nav").isVisible(), false);
+  assert.equal(await logo.isVisible(), false);
   assert.ok((await main.boundingBox()).width > pane.width);
   assert.equal(await page.locator(".selected").count(), 1);
   assert.equal(await page.locator("header strong").count(), 0);
@@ -287,7 +298,7 @@ try {
     assert.deepEqual(await download(), output);
   }
 
-  assert.equal(await page.locator(".modes [aria-pressed=true]").innerText(), "Detailed");
+  assert.equal(await page.locator(".modes [aria-pressed=true]").getAttribute("aria-label"), "Detailed");
   await checkModes(true);
   const footer = await sidebar.boundingBox();
   await list.last().click();
@@ -302,7 +313,7 @@ try {
 
   await page.getByRole("button", { name: "Compact", exact: true }).click();
   assert.equal(await page.locator(".property").count(), 0);
-  assert.equal(await page.locator(".modes [aria-pressed=true]").innerText(), "Compact");
+  assert.equal(await page.locator(".modes [aria-pressed=true]").getAttribute("aria-label"), "Compact");
   await checkModes(false);
   const dirty = page.locator("header strong");
   const fit = page.getByRole("button", { name: "Fit View" });

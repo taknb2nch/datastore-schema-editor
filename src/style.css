@@ -50,10 +50,9 @@ aside footer {
   color: #536881;
   font-size: 12px;
 }
-aside footer div { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 7px; min-width: 0; }
-aside footer span { overflow-wrap: anywhere; white-space: normal; }
-aside a { color: var(--blue); text-decoration: none; white-space: nowrap; }
-aside a:hover { text-decoration: underline; }
+aside footer div { display: flex; align-items: center; gap: 7px; min-width: 0; }
+aside a { display: flex; color: inherit; }
+aside a:hover, aside a:focus-visible { color: var(--blue); }
 aside footer button { margin-left: auto; flex: none; }
 .collapsed footer { padding-inline: 0; }
 .collapsed footer button { margin-inline: auto; }
@@ -61,14 +60,10 @@ section button, aside footer button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  width: 32px;
   height: 32px;
-  min-width: 32px;
-  padding: 0 8px;
-  font-size: 13px;
-  font-weight: 500;
+  padding: 0;
 }
-section .files button, section .view button:has(svg), aside footer button { padding: 0 6px; }
 section button:disabled { background: #f6f8fb; border-color: #e2e8f0; }
 section button[aria-pressed=true] { box-shadow: inset 0 -2px var(--blue); }
 section button:focus-visible, aside footer :focus-visible { outline-offset: 1px; }
@@ -112,7 +107,6 @@ span, .title strong, nav button { white-space: nowrap; overflow: hidden; text-ov
 
 
 .view output { min-width: 60px; text-align: center; font-variant-numeric: tabular-nums; }
-.view button:last-child { margin-left: 4px; }
 
 dialog {
   color-scheme: light;

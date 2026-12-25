@@ -132,14 +132,14 @@ function FilePanel() {
             }
           }} />
 
-        <div><ToolButton label="Add Kind" disabled={busy} onClick={() => edit({})}>Add Kind</ToolButton></div>
+        <div><ToolButton label="Add Kind" disabled={busy} onClick={() => edit({})} /></div>
         <ViewControls empty={!cards.length} />
         <div className="modes">
           All kinds
           {[false, true].map(mode => (
             <ToolButton label={mode ? "Detailed" : "Compact"} key={String(mode)} disabled={busy || !cards.length}
               aria-pressed={!!cards.length && cards.every(card => card.detailed === mode)}
-              onClick={() => toggle(mode)}>{mode ? "Detailed" : "Compact"}</ToolButton>
+              onClick={() => toggle(mode)} />
           ))}
         </div>
       </section>
