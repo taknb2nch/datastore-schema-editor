@@ -56,7 +56,7 @@ aside a:hover, aside a:focus-visible { outline: 1px solid var(--blue); outline-o
 aside footer button { margin-left: auto; flex: none; }
 .collapsed footer { padding-inline: 0; }
 .collapsed footer button { margin-inline: auto; }
-section button, aside footer button {
+section button, aside footer button, .tags button {
   display: inline-flex;
   align-items: center;
   justify-content: center;

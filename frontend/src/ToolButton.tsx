@@ -4,6 +4,7 @@ const paths = {
   New: "M14 2H5v20h14V7z M14 2v6h5 M8 14h8 M12 10v8",
   Open: "M3 19V5h7l2 3h8v3 M3 19l3-8h16l-3 8z",
   Save: "M3 3h14l4 4v14H3z M7 3v6h9V3 M7 21v-8h10v8",
+  "Remove Tag": "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7",
   "Add Kind": "M11 20H3V4h18v8 M3 9h18 M14 17h8 M18 13v8",
   "Zoom out": "M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M6 10h8",
   "Zoom in": "M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M6 10h8 M10 6v8",
