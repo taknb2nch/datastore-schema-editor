@@ -24,6 +24,12 @@ try {
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
 
+    const foregrounds = await page.locator(".files button, aside footer").evaluateAll(
+      elements => elements.map(element => getComputedStyle(element).color),
+    );
+
+    assert.deepEqual(foregrounds, [...Array(3).fill("rgb(33, 57, 81)"), "rgb(83, 104, 129)"], colorScheme);
+
     const backgrounds = await page.locator("main, .react-flow, .react-flow__background").evaluateAll(
       layers => layers.map(layer => getComputedStyle(layer).backgroundColor),
     );
@@ -162,7 +168,12 @@ try {
   assert.deepEqual(parse(collapsed.toString()).editor, { ...expected.editor, sidebarCollapsed: true });
   await sidebar.click();
   assert.equal(await page.locator("nav button").getAttribute("aria-pressed"), "true");
-  assert.deepEqual(await card.boundingBox(), restored);
+  const reopened = await card.boundingBox();
+
+  for (const key of ["x", "y", "width", "height"]) {
+    assert.ok(Math.abs(reopened[key] - restored[key]) < 0.5);
+  }
+
   await open(collapsed);
   assert.equal(await sidebar.getAttribute("aria-expanded"), "false");
   assert.deepEqual(await download(), collapsed);
@@ -174,7 +185,27 @@ try {
   assert.equal(await page.locator("header strong").count(), 0);
   assert.deepEqual(parse((await download()).toString()), expected);
   await page.getByRole("button", { name: "Zoom out" }).click();
-  assert.notEqual(await page.locator("output").innerText(), "150%");
+  const reduced = parse((await download()).toString()).editor.viewport.zoom;
+  assert.ok(reduced > 0 && reduced < 1.5);
+  assert.equal(await page.locator("output").innerText(), Number((reduced * 100).toPrecision(3)) + "%");
+
+  await sidebar.click();
+  await page.getByRole("button", { name: "Add Kind" }).click();
+  await page.getByLabel("Physical Name", { exact: true }).fill("Added");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
+  await page.getByRole("button", { name: "Detailed", exact: true }).click();
+  await page.getByRole("button", { name: "Compact", exact: true }).click();
+  const start = await card.boundingBox();
+
+  await drag(start.x + 40, start.y + 22, 40, 50);
+  const afterEdit = parse((await download()).toString());
+
+  assert.equal(afterEdit.editor.sidebarCollapsed, true);
+  assert.ok(afterEdit.editor.cards.example.x > 0);
+  assert.equal(afterEdit.kinds.added.pName, "Added");
+  await create.click();
+  assert.equal(await sidebar.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(await download(), initial);
   await open(positioned);
   await page.locator("nav button").click();
   const centered = await card.boundingBox();

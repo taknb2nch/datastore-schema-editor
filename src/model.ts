@@ -53,7 +53,7 @@ function coordinate(value: unknown, path: string) {
   const n = typeof value === "bigint" ? Number(value) : value;
 
   if (typeof n !== "number" || !Number.isFinite(n) || (typeof value === "bigint" && !Number.isSafeInteger(n))) {
-    throw new Error(path + " の数値が不正です。");
+    throw new Error(path + " must be a finite, supported number.");
   }
 
   return n;
@@ -64,12 +64,12 @@ export function editorState(doc: Schema) {
   const view = doc.getIn(["editor", "viewport"]);
 
   if ((editor !== undefined && !isMap(editor)) || (view !== undefined && !isMap(view))) {
-    throw new Error("editor または viewport が不正です。");
+    throw new Error("editor and viewport must be mappings.");
   }
 
   const sidebarCollapsed = editor?.has("sidebarCollapsed") ? editor.get("sidebarCollapsed") : false;
 
-  if (typeof sidebarCollapsed !== "boolean") throw Error("editor.sidebarCollapsed must be true or false.");
+  if (typeof sidebarCollapsed !== "boolean") throw new Error("editor.sidebarCollapsed must be true or false.");
 
   const viewport = { x: 0, y: 0, zoom: 1 };
 
@@ -77,7 +77,7 @@ export function editorState(doc: Schema) {
     if (view?.has(key)) viewport[key] = coordinate(view.get(key), "viewport." + key);
   }
 
-  if (viewport.zoom <= 0) throw new Error("zoom は正の数で指定してください。");
+  if (viewport.zoom <= 0) throw new Error("Zoom must be positive.");
 
   const positions = new Map<string, Point>();
   const details = new Map<string, boolean>();
@@ -93,7 +93,7 @@ export function editorState(doc: Schema) {
     if (card.has("detailed")) {
       const detailed = card.get("detailed");
 
-      if (typeof detailed !== "boolean") throw new Error(id + ".detailed は真偽値で指定してください。");
+      if (typeof detailed !== "boolean") throw new Error(id + ".detailed must be true or false.");
 
       details.set(id, detailed);
     }
@@ -343,7 +343,7 @@ export function saveSchema(source: Schema) {
 
 export function canvasSnapshot(
   doc: Schema, positions: ReadonlyMap<string, Point>, viewport: Viewport,
-  sidebarCollapsed = editorState(doc).sidebarCollapsed,
+  sidebarCollapsed: boolean,
 ) {
   const values = new Map(Array.from(positions, ([id, position]) => [id, { position }]));
   const placed = updateSchema(doc, { type: "cards", values });
