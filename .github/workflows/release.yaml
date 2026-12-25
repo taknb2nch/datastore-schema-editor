@@ -35,9 +35,14 @@ jobs:
       - run: make test-e2e
       - run: make docker
       - name: Test container
+        env:
+          EDITOR_IMAGE: datastore-schema-editor:local
+          EDITOR_PORT: '18086'
         run: |
-          id=$(docker run --rm -d -p 127.0.0.1:18086:8080 datastore-schema-editor:local)
-          trap 'docker stop "$id"' EXIT
+          trap 'docker compose down' EXIT
+          docker compose up -d --pull never
+          id=$(docker compose ps -q editor)
+          curl -fsS --retry 6 --retry-connrefused --retry-delay 1 http://127.0.0.1:18086/ >/dev/null
           test "$(docker inspect --format '{{.Config.User}}' "$id")" = "65532:65532"
           EDITOR_URL=http://127.0.0.1:18086 node frontend/tests/chrome.mjs
       - run: make binaries
@@ -69,6 +74,7 @@ jobs:
       - name: Select image tags
         id: release
         run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           newest=$(git tag --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           tags="$IMAGE:$GITHUB_REF_NAME"
 

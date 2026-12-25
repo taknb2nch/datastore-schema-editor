@@ -24,6 +24,8 @@ docker compose up -d
 
 ## 単一バイナリで起動する
 
+GitHub にログインし、Actions の成功した実行の Artifacts から `datastore-schema-editor-<コミット SHA>` をダウンロードして展開します。保持期限後はソースからビルドしてください。
+
 対象は Linux と macOS の amd64 / arm64、Windows の amd64 です。OS と CPU に合うファイルを選んでください。起動には Go も Node.js も不要です。
 
 ```sh
@@ -44,7 +46,7 @@ make docker VERSION=v0.1.0
 docker run --rm -p 127.0.0.1:8080:8080 datastore-schema-editor:local
 ```
 
-同じローカル画面を開きます。Ctrl+C で停止します。コンテナは非 root で動作し、YAML 用のボリュームは不要です。Go サーバーは埋め込んだ静的ファイルだけを配信します。YAML の解析・編集・状態管理・保存はブラウザ内で完結します。
+コンテナのログに出る未認証の警告と URL はコンテナ内の待受設定です。ホストでは 127.0.0.1 と公開ポートを使って開きます。Ctrl+C で停止します。コンテナは非 root で動作し、YAML 用のボリュームは不要です。Go サーバーは埋め込んだ静的ファイルだけを配信します。YAML の解析・編集・状態管理・保存はブラウザ内で完結します。
 
 ## 基本操作
 
@@ -64,7 +66,7 @@ docker run --rm -p 127.0.0.1:8080:8080 datastore-schema-editor:local
 
 ### v0.1.0 の検証範囲
 
-- Linux amd64 の単一バイナリと Docker で Chrome for Testing 161 の E2E を実施しました。32 Kind × 24 プロパティの閲覧・移動・編集・保存、別ブラウザコンテキストでの復元を含みます。他の対象 OS・CPU はクロスビルドのみです。別端末での動作は未確認です。
+- Linux amd64 の単一バイナリと Docker で Chrome for Testing 161 の E2E を実施しました。32 Kind × 24 プロパティの閲覧・移動・編集・保存、別ブラウザコンテキストでの復元を含みます。Compose でも起動・停止を確認しました。公開ジョブではイメージを再ビルドします。Docker の arm64 版を含む他の対象 OS・CPU はビルドのみで、起動は未確認です。別端末での動作は未確認です。
 - 提供モデルと yaml.v3 v3.0.1 を一時 Go モジュールで使用し、実サンプル原本、未編集保存、配置・詳細表示・sidebarCollapsed 付き、Kind とプロパティの論理名変更、新規の空定義と Kind 追加後で Unmarshal → Normalize → Validate が成功しました。既存定義は正規化後、意図した変更以外が一致しました。新規 settings は [SPEC §3.3](docs/SPEC.md) の既定値です。実資料は通常のテストや配布物に含めません。
 - ユーザー実環境では Phase 5.5 以前の保存 YAML で既存 Generator の Go コード生成に成功しています。開発環境には本体がなく、sidebarCollapsed を含む出力でのコード生成は未確認です。初期版の互換性確認はこの点が残っています。
 
@@ -78,6 +80,8 @@ make build
 ```
 
 ルートで Make を実行します。Vite の出力先は frontend/dist です。Makefile と Dockerfile が成果物を backend/web/dist にコピーし、backend/web/embed.go が静的ファイルを組み込みます。Go のエントリーポイントは backend/cmd/datastore-schema-editor です。
+
+クローン直後に backend で Go コマンドを直接使う場合は、先にルートで `make frontend` を実行してください。
 
 初回と依存定義の変更時に npm ci を実行します。開発用の Vite は `make dev` で起動できます。実資料の確認には Go 配信を使ってください。
 

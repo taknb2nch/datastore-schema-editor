@@ -214,6 +214,7 @@ try {
   assert.equal(await page.locator(".selected").count(), 1);
   assert.equal(await page.locator("header strong").count(), 0);
   const collapsed = await download();
+  const collapsedBox = await page.locator("article").boundingBox();
   assert.deepEqual(parse(collapsed.toString()).editor, { ...expected.editor, sidebarCollapsed: true });
   await sidebar.click();
   assert.equal(await page.locator("nav button").getAttribute("aria-pressed"), "true");
@@ -231,6 +232,10 @@ try {
   });
   await fresh.getByRole("button", { name: "Expand sidebar" }).waitFor();
   await fresh.locator("article").waitFor();
+
+  const transform = context => context.locator(".react-flow__viewport").evaluate(el => el.style.transform);
+  assert.equal(await transform(fresh), await transform(page));
+  assert.deepEqual(await fresh.locator("article").boundingBox(), collapsedBox);
 
   const transfer = fresh.waitForEvent("download");
   await fresh.getByRole("button", { name: "Save" }).click();
@@ -415,10 +420,17 @@ try {
   const pos = await target.boundingBox();
   await drag(pos.x + 5, pos.y + 5, 40, 20);
 
+  await dirty.waitFor();
   const large = await download();
   const many = parse(large.toString());
   assert.equal(many.kinds.id31.properties[23].lName, "Updated");
-  assert.ok(many.editor.cards.id31.x > parse(fitted.toString()).editor.cards.id31.x);
+  const previous = parse(fitted.toString()).editor.cards;
+  assert.ok(many.editor.cards.id31.x > previous.id31.x);
+
+  for (const id of Object.keys(previous)) {
+    if (id !== "id31") assert.deepEqual(many.editor.cards[id], previous[id]);
+  }
+
   await open(large);
   assert.deepEqual(await download(), large);
 
