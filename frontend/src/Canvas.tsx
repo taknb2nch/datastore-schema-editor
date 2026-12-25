@@ -84,6 +84,7 @@ export function Canvas({ doc, cards, toggle, busy, onMove, onEdit, ref }: Props)
   const positions = useRef(new Map<string, XYPosition>());
   const { positions: saved } = editorState(doc);
   const [collapsed, setCollapsed] = useState(false);
+  // The provider remounts on Open and New. Adding the first card must not trigger Fit View.
   const [fitOnOpen] = useState(cards.length > 0);
 
   useLayoutEffect(() => {

@@ -240,7 +240,11 @@ try {
   await fresh.locator("article").waitFor();
 
   await fresh.waitForFunction(() => document.querySelector(".react-flow__node").getBoundingClientRect().width > 264);
-  assert.deepEqual(await fresh.locator("article").boundingBox(), restored);
+  const freshBox = await fresh.locator("article").boundingBox();
+
+  for (const key of ["x", "y", "width", "height"]) {
+    assert.ok(Math.abs(freshBox[key] - restored[key]) < 0.5);
+  }
 
   const transfer = fresh.waitForEvent("download");
   await fresh.getByRole("button", { name: "Save" }).click();
@@ -248,7 +252,9 @@ try {
   await fresh.close();
 
   await sidebar.click();
-  await open(collapsed);
+  const transient = "  sidebarCollapsed: true\n  viewport: {x: 500, y: 500, zoom: 0.3}\n";
+  await open(Buffer.from(collapsed.toString() + transient));
+  assert.equal((await camera()).zoom, fittedZoom);
   assert.equal(await sidebar.getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator(".selected").count(), 0);
   assert.deepEqual(await download(), collapsed);

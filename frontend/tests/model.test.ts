@@ -177,6 +177,9 @@ test("既存 YAML の store.interfaceFileName を補完・上書きしない", (
 });
 
 test("transient controls never enter saved editor settings", () => {
+  const empty = openSchema("kinds: {}\neditor: {sidebarCollapsed: true}");
+  assert.deepEqual(openSchema(saveSchema(empty).output).toJS().editor, {});
+
   const doc = openSchema("kinds: {}\neditor: {viewport: null, sidebarCollapsed: wrong, future: []}");
   const saved = saveSchema(doc);
 
