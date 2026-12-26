@@ -1,6 +1,7 @@
 # Datastore Schema Editor
 
-Datastore 向けの独自 YAML フォーマットで記述したスキーマを、Chrome で閲覧・編集するローカルツールです。Datastore には直接接続しません。YAML の読み込み、編集、検証、保存はブラウザ内で完結し、ファイルの内容をサーバーに送信しません。
+Google Cloud Datastore 向けの独自 YAML フォーマットで記述したスキーマを、ブラウザで閲覧・編集するローカルツールです。
+Datastore には直接接続しません。YAML の読み込み、編集、検証、保存はブラウザ内で完結し、ファイルの内容をサーバーに送信しません。
 
 ![Kind の配置とプロパティを表示したキャンバス](docs/canvas.png)
 
@@ -72,6 +73,10 @@ make build
 ```
 
 フロントエンドの開発サーバーは `make dev`、型検査とテストは `make test` で実行できます。
+
+## 関連プロジェクト
+
+- [Datastore Console](https://github.com/taknb2nch/datastore-console) — Datastore のエンティティを閲覧・編集するローカルツール
 
 ## License
 
