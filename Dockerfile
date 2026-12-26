@@ -4,7 +4,7 @@ FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY LICENSE ../
+COPY LICENSE THIRD_PARTY_NOTICES.txt ../
 COPY frontend/ ./
 COPY scripts/notices.mjs ../scripts/
 COPY --from=compiler /usr/local/go/LICENSE /usr/local/go/PATENTS /go-notices/
@@ -20,6 +20,7 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -o /datastore-schema-editor ./cmd/datastore-schema-editor
 
 FROM scratch
+COPY LICENSE THIRD_PARTY_NOTICES.txt /licenses/
 COPY --from=backend /datastore-schema-editor /datastore-schema-editor
 USER 65532:65532
 ENV HTTP_ADDR=0.0.0.0:8080

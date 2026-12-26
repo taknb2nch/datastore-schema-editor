@@ -7,7 +7,7 @@
 !frontend/src/*.ts
 !frontend/src/*.tsx
 !frontend/src/*.css
-!frontend/public/licenses/react-flow.txt
+!THIRD_PARTY_NOTICES.txt
 !scripts/notices.mjs
 !LICENSE
 !backend/go.mod
