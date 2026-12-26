@@ -92,8 +92,11 @@
 - 別の Chrome 環境で、ブラウザ固有の永続化に依存せず YAML からカード配置と表示モードを復元できることを確認する。
 - datastore-console に合わせ、frontend/dist を backend/web/dist にコピーする。Compose 起動と安定版タグ push 時の GHCR 公開設定を検証する。
 - v0.1.0 向けに単一バイナリと Docker で起動・編集・保存を確認する。版表示、ライセンス、配布対象、README、GitHub Actions を確認する。タグ作成、公開、push は行わない。
+- README は利用者向けに起動方法と操作を中心にまとめる。配布物のライセンス同梱と JavaScript の通知を確認し、閲覧用ファイルを静的配信から除外する。
 
 完了条件：SPEC.md の初期版要件を満たし、既存 Generator と組み合わせた運用が確認できる。未検証項目は明記し、検証済みとして扱わない。
+
+起動確認は Linux amd64 の単一バイナリと Docker で実施。Linux arm64、macOS amd64・arm64、Windows amd64 のバイナリと Docker の arm64 はビルドのみ。
 
 未確認事項：現行仕様での別端末での復元、Generator 本体でのコード生成、Actions 実環境での公開処理。
 

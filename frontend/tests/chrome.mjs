@@ -29,19 +29,6 @@ try {
 
   await page.goto(url);
 
-  for (const path of ["/LICENSE.txt", "/THIRD_PARTY_NOTICES.txt", "/licenses/react-flow.txt"]) {
-    const response = await page.request.get(url + path);
-    assert.equal(response.status(), 200);
-    const content = await response.text();
-    assert.match(content, /Copyright/i);
-
-    if (path.includes("NOTICES")) {
-      for (const name of ["Go (BSD-3-Clause)", "@xyflow/react ", "react ", "yaml "]) {
-        assert.ok(content.includes("\n" + name), name);
-      }
-    }
-  }
-
   assert.equal((await page.request.get(url + "/docs/sample/kinds.yaml")).status(), 404);
   await page.locator("section").waitFor();
 

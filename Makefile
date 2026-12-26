@@ -52,7 +52,8 @@ frontend: frontend/node_modules/.installed
 
 binaries: frontend
 	mkdir -p bin/release
-	cp backend/web/dist/LICENSE.txt backend/web/dist/THIRD_PARTY_NOTICES.txt bin/release/
+	cp LICENSE bin/release/LICENSE.txt
+	cp THIRD_PARTY_NOTICES.txt bin/release/
 	set -e; cd backend; for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
 		os=$${target%/*}; arch=$${target#*/}; suffix=; \
 		if [ "$$os" = windows ]; then suffix=.exe; fi; \
