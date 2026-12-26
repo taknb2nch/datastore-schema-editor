@@ -96,6 +96,8 @@
 
 完了条件：SPEC.md の初期版要件を満たし、既存 Generator と組み合わせた運用が確認できる。未検証項目は明記し、検証済みとして扱わない。
 
+起動確認は Linux amd64 の単一バイナリと Docker で実施。Linux arm64、macOS amd64・arm64、Windows amd64 のバイナリと Docker の arm64 はビルドのみ。
+
 未確認事項：現行仕様での別端末での復元、Generator 本体でのコード生成、Actions 実環境での公開処理。
 
 ## 3. 初期版以降

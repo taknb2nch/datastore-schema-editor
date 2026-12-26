@@ -37,7 +37,7 @@ Ctrl+C で停止します。
 
 GitHub にログインし、[Actions](https://github.com/taknb2nch/datastore-schema-editor/actions/workflows/release.yaml) の成功した実行から Artifacts をダウンロードして展開します。OS と CPU に合うディレクトリで実行してください。
 
-Linux（linux）・macOS（darwin）は amd64 / arm64 に対応しています。
+Linux（linux）・macOS（darwin）には amd64 / arm64 用のバイナリがあります。
 
 ```sh
 chmod +x datastore-schema-editor
@@ -45,6 +45,8 @@ chmod +x datastore-schema-editor
 ```
 
 Windows（amd64）では PowerShell で `.\datastore-schema-editor.exe` を実行します。いずれも Ctrl+C で停止します。
+
+ポートを変更するには、起動前に環境変数 `HTTP_ADDR` を `127.0.0.1:9090` などに設定します。
 
 ## 基本操作
 
